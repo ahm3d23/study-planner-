@@ -1,4 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Finals planner</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#fff;--ink:#000;--line:#ddd;--mute:#666;color-scheme:light}
 :root[data-theme=dark]{--bg:#000;--ink:#fff;--line:#333;--mute:#999;color-scheme:dark}
@@ -12,9 +13,21 @@ section{border:1px solid var(--line);border-radius:10px;padding:16px;margin-bott
 progress{width:100%;accent-color:var(--ink)}
 #cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.cell{border:1px solid var(--line);border-radius:6px;min-height:90px;padding:4px;font-size:.75rem;overflow-wrap:anywhere}.cell span,.cell b{display:block}.now{border:2px solid var(--ink)}
 @media(max-width:600px){.cell{font-size:.55rem;min-height:60px;padding:2px}}
+body,button,input{font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+nav{position:fixed;inset:0 auto 0 0;width:260px;padding:24px 12px;background:var(--bg);border-right:1px solid var(--line);z-index:5;transform:translateX(-100%);visibility:hidden;transition:transform .3s ease,visibility .3s}
+nav.open{transform:none;visibility:visible;box-shadow:0 0 40px #0005}
+nav a{font-size:1.15rem;font-weight:600;text-decoration:none;border-radius:10px;margin-bottom:4px;transition:background .2s,padding .2s}
+nav a:hover,nav a.on{background:var(--line);padding-left:22px}
+button{cursor:pointer;transition:transform .15s,background .2s}button:hover{background:var(--line)}button:active{transform:scale(.94)}
+.enter>*{animation:up .45s ease both}.enter>:nth-child(2){animation-delay:.07s}.enter>:nth-child(3){animation-delay:.14s}.enter>:nth-child(n+4){animation-delay:.2s}
+@keyframes up{from{opacity:0;transform:translateY(14px)}}
+.spin{animation:spin .5s ease}@keyframes spin{from{transform:rotate(-180deg) scale(.4)}}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+.cell{cursor:pointer;transition:transform .15s}.cell:hover{transform:translateY(-2px)}.sel{background:var(--line)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <header hidden><button id="menu" aria-label="Menu">☰</button><b>Finals planner</b><button id="theme"></button></header>
-<nav hidden><a href="#home">Home</a><a href="#plan">My plan</a><a href="#board">Leaderboard</a><a href="#groups">Study groups</a></nav>
+<nav><a href="#home">Home</a><a href="#plan">My plan</a><a href="#board">Leaderboard</a><a href="#groups">Study groups</a></nav>
 <main></main>
 <script>
 let S={hours:7,subs:[]};try{S=Object.assign(S,JSON.parse(localStorage.getItem('planner')))}catch(e){}
@@ -25,12 +38,20 @@ const q=s=>document.querySelector(s),main=q('main');
 const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const at=n=>{const d=new Date();d.setDate(d.getDate()+n);return key(d)};
 const left=k=>Math.round((new Date(k+'T12:00')-new Date(at(0)+'T12:00'))/864e5);
+let sel=at(0);
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const clean=t=>t.replace(/^\s*\d+\s*[-.):]\s*/,'');
 const code=n=>(n.match(/[A-Z]{3,5}\s?\d{3,4}/)||[n])[0];
 const num=t=>+(clean(t).match(/\d+/)||[1e6])[0];
 // [pattern, estimated minutes, priority: 0 is most important]
-const TYPES=[[/midterm|final|past|exam/i,120,0],[/quiz/i,45,0],[/tutorial|sheet|exercise|worksheet|assignment/i,75,1],[/lab/i,60,2],[/lecture|chapter|slides/i,60,2],[/./,30,3]];
+const TYPES=[[/quiz/i,45,5],[/\bfinal/i,120,6],[/mid-?term/i,120,9],[/home ?work|\bhw\b/i,75,3],[/assignment/i,90,4],[/work ?sheet|\bsheet/i,60,2],[/exercise|tutorial|practice/i,75,1],[/lecture/i,60,0],[/./,45,7]];
+const MAIN=t=>type(t)[2]<7;
+function relevant(all){
+  const main=all.filter(i=>MAIN(i.t));
+  if(main.length)return main;
+  const other=all.filter(i=>/pdf|slide|chapter|topic|unit|vod|video/i.test(i.t));
+  return other.length?other:all;
+}
 const type=t=>TYPES.find(x=>x[0].test(t));
 const mins=i=>i.min||type(i.t)[1];
 const items=()=>S.subs.flatMap(s=>s.items);
@@ -39,7 +60,8 @@ function plan(){
   const now=at(0),cap=Math.min(7,S.hours)*60;S.planned=now;
   S.subs.sort((a,b)=>a.date.localeCompare(b.date));
   const Q=S.subs.map(s=>{
-    s.items.sort((a,b)=>num(a.t)-num(b.t));
+    s.items=relevant(s.items);
+    s.items.sort((a,b)=>num(a.t)-num(b.t)||type(a.t)[2]-type(b.t)[2]);
     s.items.forEach(i=>{if(!i.done){if(i.day&&i.day<now)i.carry=true;i.day=null}});
     const n=left(s.date);
     return {s,end:n<0?0:n>2?n-1:Math.max(1,n),todo:s.items.filter(i=>!i.done)};
@@ -90,16 +112,16 @@ const views={
     const now=new Date(),y=now.getFullYear(),m=now.getMonth()+(S.shift||0),first=new Date(y,m,1);
     let cal='SMTWTFS'.split('').map(d=>`<small>${d}</small>`).join('')+'<i></i>'.repeat(first.getDay());
     for(let n=1;n<=new Date(y,m+1,0).getDate();n++){const k=key(new Date(y,m,n));
-      cal+=`<div class="cell${k===at(0)?' now':''}">${n}${S.subs.map(s=>(s.date===k?`<b>Final ${esc(code(s.name))}</b>`:'')+(s.items.some(i=>i.day===k)?`<span>${esc(code(s.name))}</span>`:'')).join('')}</div>`}
+      cal+=`<div class="cell${k===at(0)?' now':''}${k===sel?' sel':''}" data-day="${k}">${n}${S.subs.map(s=>(s.date===k?`<b>Final ${esc(code(s.name))}</b>`:'')+(s.items.some(i=>i.day===k)?`<span>${esc(code(s.name))}</span>`:'')).join('')}</div>`}
     let t=(S.start||'10:00').split(':').reduce((h,x)=>h*60+ +x,0),today='';
     const clock=v=>String(Math.floor(v/60)%24).padStart(2,'0')+':'+String(v%60).padStart(2,'0');
-    S.subs.forEach((s,si)=>{const mine=s.items.map((i,ii)=>[i,ii]).filter(x=>x[0].day===at(0));
+    S.subs.forEach((s,si)=>{const mine=s.items.map((i,ii)=>[i,ii]).filter(x=>x[0].day===sel);
       mine.forEach(([i,ii])=>{today+=`<small>${clock(t)}–${clock(t+mins(i))}</small>`+task(s,si,i,ii);t+=mins(i)+10})});
     const extra=list(i=>!i.done&&!i.day);
     const dates=(S.courses||[]).filter(c=>!S.subs.some(s=>s.name===c.name));
     return `${dates.length?`<section><h2>When are your finals?</h2>${dates.map(c=>`<label>${esc(c.name)}<input type="date" min="${at(0)}" data-course="${esc(c.name)}"></label>`).join('')}</section>`:''}
     <section><button data-act="prev">Previous</button> <b>${first.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</b> <button data-act="next">Next</button><div id="cal">${cal}</div></section>
-    <section><h2>Today</h2><label>Start studying at<input type="time" data-set="start" value="${S.start||'10:00'}"></label><label>Hours per day (max 7)<input type="number" min="1" max="7" data-set="hours" value="${S.hours}"></label>${today||'<p>Nothing scheduled today.</p>'}</section>
+    <section><div><button data-act="back">‹ Previous day</button> <button data-act="today">Today</button> <button data-act="fwd">Next day ›</button></div><h2>${sel===at(0)?'Today':new Date(sel+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</h2><label>Start studying at<input type="time" data-set="start" value="${S.start||'10:00'}"></label><label>Hours per day (max 7)<input type="number" min="1" max="7" data-set="hours" value="${S.hours}"></label>${(sel===at(0)?today:today.replace(/type="checkbox"/g,'type="checkbox" disabled'))||'<p>Nothing scheduled.</p>'}</section>
     ${extra?`<section><h2>If you have time</h2><p>These did not fit in your daily hours, so they are lower priority.</p>${extra}</section>`:''}
     <section><h2>Subjects</h2>${S.subs.map((s,si)=>`<p>${esc(s.name)}: final ${s.date} <button data-act="remove" data-n="${si}">Remove</button></p>`).join('')}</section>`;
   },
@@ -120,11 +142,11 @@ function draw(){
   q('#theme').textContent=mode==='dark'?'☀️':'🌙';
   q('#theme').setAttribute('aria-label',mode==='dark'?'Switch to light mode':'Switch to dark mode');
   q('header').hidden=!S.token;
-  if(!S.token){q('nav').hidden=true;main.innerHTML=`<form id="login" method="post" style="max-width:360px;margin:8vh auto"><h1>Log in</h1><label>GUC username<input name="user" required></label><label>Password<input name="password" type="password" required></label><p><small>Your password is sent to this site's server to read CMS and is not saved. Not affiliated with GUC.</small></p><button>Log in</button> <small id="status">${esc(msg)}</small></form>`;return}
+  if(!S.token){q('nav').classList.remove('open');main.innerHTML=`<form id="login" method="post" style="max-width:360px;margin:8vh auto"><h1>Log in</h1><label>GUC username<input name="user" required></label><label>Password<input name="password" type="password" required></label><p><small>Your password is sent to this site's server to read CMS and is not saved. Not affiliated with GUC.</small></p><button>Log in</button> <small id="status">${esc(msg)}</small></form>`;return}
   const v=views[location.hash.slice(1)]||views.home;
   main.innerHTML=(msg?`<p>${esc(msg)}</p>`:'')+v();
 }
-function route(){msg='';q('nav').hidden=true;if(S.token&&S.planned!==at(0))plan();draw();if(S.token&&/board|groups/.test(location.hash))call('sync')}
+function route(){msg='';q('nav').classList.remove('open');if(S.token&&(S.planned!==at(0)||S.rules!==2)){S.rules=2;plan()}draw();if(S.token&&/board|groups/.test(location.hash))call('sync')}
 main.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target.elements,status=q('#status');status.textContent='Reading CMS...';
   try{
@@ -144,16 +166,31 @@ main.addEventListener('change',e=>{
   draw();
 });
 main.addEventListener('click',e=>{
+  const cell=e.target.closest('[data-day]');
+  if(cell){sel=cell.dataset.day;draw();return}
   const {act,g,n,who}=e.target.dataset;if(!act)return;
-  if(act==='logout'){delete S.token;save();draw()}
+  if(act==='back'||act==='fwd'||act==='today'){const d=new Date(sel+'T12:00');d.setDate(d.getDate()+(act==='fwd'?1:-1));sel=act==='today'?at(0):key(d);draw()}
+  else if(act==='logout'){delete S.token;save();draw()}
   else if(act==='prev'||act==='next'){S.shift=(S.shift||0)+(act==='next'?1:-1);draw()}
   else if(act==='remove'){const [s]=S.subs.splice(n,1);S.courses=(S.courses||[]).filter(c=>c.name!==s.name);plan();draw()}
   else call(act,{group:g,who,name:q('#gname')?.value,gid:q('#fid')?.value});
 });
-q('#menu').onclick=()=>q('nav').hidden=!q('nav').hidden;
-q('#theme').onclick=()=>{const next=document.documentElement.dataset.theme==='dark'?'light':'dark';
-  if(next===(device.matches?'dark':'light'))delete S.theme;else S.theme=next;
-  save();draw()};
+q('#menu').onclick=e=>{e.stopPropagation();q('nav').classList.toggle('open')};
+document.addEventListener('click',e=>{if(!e.target.closest('nav'))q('nav').classList.remove('open')});
+q('#theme').onclick=e=>{
+  const apply=()=>{const next=document.documentElement.dataset.theme==='dark'?'light':'dark';
+    if(next===(device.matches?'dark':'light'))delete S.theme;else S.theme=next;
+    save();draw();const b=q('#theme');b.classList.remove('spin');void b.offsetWidth;b.classList.add('spin')};
+  if(!document.startViewTransition||matchMedia?.('(prefers-reduced-motion: reduce)').matches)return apply();
+  const r=e.currentTarget.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+  const end=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
+  document.startViewTransition(apply).ready.then(()=>document.documentElement.animate(
+    {clipPath:[`circle(0 at ${x}px ${y}px)`,`circle(${end}px at ${x}px ${y}px)`]},
+    {duration:550,easing:'ease-in-out',pseudoElement:'::view-transition-new(root)'}));
+};
 device.addEventListener?.('change',draw);
-onhashchange=route;route();
+function enter(){main.classList.remove('enter');void main.offsetWidth;main.classList.add('enter');
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash===(location.hash||'#home')));
+  setTimeout(()=>main.classList.remove('enter'),800)}
+onhashchange=()=>{route();enter()};route();enter();
 </script></body></html>
