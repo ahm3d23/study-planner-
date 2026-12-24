@@ -64,7 +64,8 @@ function relevant(all){
   return other.length?other:all;
 }
 const type=t=>TYPES.find(x=>x[0].test(t));
-const mins=i=>i.min||type(i.t)[1];
+const full=i=>i.min||type(i.t)[1];
+const mins=i=>i.len||full(i);
 const items=()=>S.subs.flatMap(s=>s.items);
 const store=()=>{try{localStorage.setItem('planner',JSON.stringify(S))}catch(e){}};
 const SHARED=['hours','start','subs','ticks','courses','planned','rules','started'];
@@ -86,31 +87,37 @@ function plan(){
   const now=at(0),cap=Math.min(7,S.hours)*60;S.planned=now;
   if(!S.started){items().forEach(i=>{if(!i.done){i.day=null;i.carry=false}});save();return}
   S.subs.sort((a,b)=>a.date.localeCompare(b.date));
-  const Q=S.subs.map(s=>{
+  S.subs.forEach(s=>{
     s.items=relevant(s.items);
     s.items.sort((a,b)=>num(a.t)-num(b.t)||type(a.t)[2]-type(b.t)[2]);
-    s.items.forEach(i=>{if(!i.done){if(i.day&&i.day<now)i.carry=true;i.day=null}});
-    const n=left(s.date);
-    return {s,end:n<0?0:n>2?n-1:Math.max(1,n),todo:s.items.filter(i=>!i.done)};
+    s.items.forEach(i=>{if(!i.done&&i.day&&i.day<now)i.carry=true});
   });
-  let pool=[];
-  Q.forEach(x=>{ // too much work: move the least important items out
-    pool.push(...x.todo);
-    let total=pool.reduce((a,i)=>a+mins(i),0);
-    const low=[...pool].sort((a,b)=>type(b.t)[2]-type(a.t)[2]||num(b.t)-num(a.t));
-    while(total>cap*x.end*.95&&low.length){const i=low.shift();pool.splice(pool.indexOf(i),1);total-=mins(i)}
-  });
-  Q.forEach(x=>x.todo=x.todo.filter(i=>pool.includes(i)));
-  for(let d=0;d<Math.max(0,...Q.map(x=>x.end));d++){
-    const live=Q.filter(x=>d<x.end&&x.todo.length),work=x=>x.todo.reduce((a,i)=>a+mins(i),0);
-    let need=0,sum=0;[...live].sort((a,b)=>a.end-b.end).forEach(x=>{sum+=work(x);need=Math.max(need,sum/(x.end-d))});
-    const pick=live.sort((a,b)=>work(b)/(b.end-d)-work(a)/(a.end-d)).slice(0,3);
-    let used=S.subs.flatMap(s=>s.items).filter(i=>i.done&&i.day===at(d)).reduce((a,i)=>a+mins(i),0),added=true;
-    while(added&&used<need){added=false;
-      for(const x of pick){const i=x.todo[0];if(i&&used<need&&(used+mins(i)<=cap||!used)){x.todo.shift();i.day=at(d);used+=mins(i);added=true}}
-    }
-  }
+  // [keep revision day, time factor for important items, for the rest]: stop at the first that fits
+  for(const [buffer,hi,lo] of [[1,1,1],[0,1,1],[0,1,.75],[0,.75,.5],[0,.5,.35],[0,.3,.2]])
+    if(fit(cap,buffer,hi,lo))break;
   save();
+}
+function fit(cap,buffer,hi,lo){
+  const now=at(0);
+  const Q=S.subs.map(s=>{
+    const todo=s.items.filter(i=>!i.done),n=left(s.date);
+    todo.forEach(i=>{i.day=null;i.len=Math.min(full(i),Math.max(15,Math.round(full(i)*(type(i.t)[2]<3?hi:lo)/5)*5))});
+    return {end:n<0?0:buffer&&n>2?n-1:Math.max(1,n),todo};
+  });
+  const work=x=>x.todo.reduce((a,i)=>a+mins(i),0);
+  for(let d=0;d<Math.max(0,...Q.map(x=>x.end));d++){
+    const live=Q.filter(x=>d<x.end&&x.todo.length).sort((a,b)=>a.end-b.end||work(b)-work(a));
+    if(!live.length)continue;
+    let need=0,sum=0;live.forEach(x=>{sum+=work(x);need=Math.max(need,sum/(x.end-d))});
+    const rate=x=>work(x)/(x.end-d);
+    // the nearest final always gets a place, then the heaviest workloads: 1 to 3 subjects
+    const pick=[live[0],...live.slice(1).sort((a,b)=>rate(b)-rate(a)).slice(0,2)];
+    let used=items().filter(i=>i.done&&i.day===at(d)).reduce((a,i)=>a+mins(i),0);
+    const take=x=>{const i=x.todo[0];if(!i||used+mins(i)>cap)return 0;x.todo.shift();i.day=at(d);used+=mins(i);return mins(i)};
+    pick.forEach(x=>{const share=rate(x);let got=0,m=1;while(m&&got<share&&used<need){m=take(x);got+=m}});
+    pick.forEach(x=>{while(used<need&&take(x));});
+  }
+  return Q.every(x=>!x.end||!x.todo.length);
 }
 function streak(){let n=0,d=S.ticks.includes(at(0))?0:-1;while(S.ticks.includes(at(d))){n++;d--}return n}
 const pct=()=>items().length?Math.round(100*items().filter(i=>i.done).length/items().length):0;
@@ -125,7 +132,7 @@ async function call(action,extra){
   catch(e){msg=e.message}
   draw();
 }
-const task=(s,si,i,ii)=>`<label class="task"><input type="checkbox" data-s="${si}" data-i="${ii}" ${i.done?'checked':''}><span>${esc(code(s.name))}: ${esc(clean(i.t))}${i.carry&&!i.done?' <b>(carried over)</b>':''}</span><input class="min" type="number" min="10" max="300" data-min="${si}.${ii}" value="${mins(i)}" aria-label="Minutes"> min</label>`;
+const task=(s,si,i,ii)=>`<label class="task"><input type="checkbox" data-s="${si}" data-i="${ii}" ${i.done?'checked':''}><span>${esc(code(s.name))}: ${esc(clean(i.t))}${i.carry&&!i.done?' <b>(carried over)</b>':''}</span><input class="min" type="number" min="10" max="300" data-min="${si}.${ii}" value="${full(i)}" aria-label="Minutes"> min</label>`;
 const list=f=>S.subs.flatMap((s,si)=>s.items.map((i,ii)=>f(i)?task(s,si,i,ii):'')).join('');
 const bar=(label,v)=>`<label>${esc(label)} ${v}%<progress value="${v}" max="100"></progress></label>`;
 const views={
@@ -148,7 +155,7 @@ const views={
     return `${dates.length?`<section><h2>When are your finals?</h2>${dates.map(c=>`<label>${esc(c.name)}<input type="date" min="${at(0)}" data-course="${esc(c.name)}"></label>`).join('')}</section>`:''}
     ${S.started?'':`<section><h2>Ready to start?</h2><p>${S.subs.length?'Your plan counts from the day you press the button.':'Add your final dates first.'}</p><button data-act="start" ${S.subs.length?'':'disabled'}>Create plan</button></section>`}
     <section><button data-act="prev">Previous</button> <b>${first.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</b> <button data-act="next">Next</button><div id="cal">${cal}</div></section>
-    <section><div><button data-act="back">‹ Previous day</button> <button data-act="today">Today</button> <button data-act="fwd">Next day ›</button></div><h2>${sel===at(0)?'Today':new Date(sel+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</h2><label>Start studying at<input type="time" data-set="start" value="${S.start||'10:00'}"></label><label>Hours per day (max 7)<input type="number" min="1" max="7" data-set="hours" value="${S.hours}"></label>${(sel===at(0)?today:today.replace(/type="checkbox"/g,'type="checkbox" disabled'))||'<p>Nothing scheduled.</p>'}</section>
+    <section><div><button data-act="back">‹ Previous day</button> <button data-act="today">Today</button> <button data-act="fwd">Next day ›</button></div><h2>${sel===at(0)?'Today':new Date(sel+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</h2><label>Start studying at<input type="time" data-set="start" value="${S.start||'10:00'}"></label><label>Hours per day (max 7)<input type="number" min="1" max="7" data-set="hours" value="${S.hours}"></label>${items().some(i=>i.day===sel&&!i.done&&i.len<full(i))?'<p><small>Some sessions are shortened so everything fits before your finals.</small></p>':''}${(sel===at(0)?today:today.replace(/type="checkbox"/g,'type="checkbox" disabled'))||'<p>Nothing scheduled.</p>'}</section>
     <section><h2>Subjects</h2>${S.subs.map((s,si)=>`<p>${esc(s.name)}: final ${s.date}${S.started&&s.items.some(i=>!i.done&&!i.day)?`, ${s.items.filter(i=>!i.done&&!i.day).length} items don’t fit in your hours`:''} <button data-act="remove" data-n="${si}">Remove</button></p>`).join('')}</section>`;
   },
   board(){
@@ -172,7 +179,7 @@ function draw(){
   const v=views[location.hash.slice(1)]||views.home;
   main.innerHTML=(msg?`<p>${esc(msg)}</p>`:'')+v();
 }
-function route(){msg='';q('nav').classList.remove('open');if(S.token&&(S.planned!==at(0)||S.rules!==2)){S.rules=2;plan()}draw();if(S.token&&/board|groups/.test(location.hash))call('sync')}
+function route(){msg='';q('nav').classList.remove('open');if(S.token&&(S.planned!==at(0)||S.rules!==3)){S.rules=3;plan()}draw();if(S.token&&/board|groups/.test(location.hash))call('sync')}
 main.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target.elements,status=q('#status');status.textContent='Reading CMS...';
   try{
@@ -198,7 +205,7 @@ main.addEventListener('click',e=>{
   const cell=e.target.closest('[data-day]');
   if(cell){sel=cell.dataset.day;draw();return}
   const {act,g,n,who}=e.target.dataset;if(!act)return;
-  if(act==='start'){S.started=at(0);sel=at(0);plan();draw()}
+  if(act==='start'){items().forEach(i=>{if(!i.done){i.carry=false;i.day=null}});S.started=at(0);sel=at(0);plan();draw()}
   else if(act==='back'||act==='fwd'||act==='today'){const d=new Date(sel+'T12:00');d.setDate(d.getDate()+(act==='fwd'?1:-1));sel=act==='today'?at(0):key(d);draw()}
   else if(act==='logout'){delete S.token;save();draw()}
   else if(act==='prev'||act==='next'){S.shift=(S.shift||0)+(act==='next'?1:-1);draw()}
