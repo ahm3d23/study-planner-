@@ -37,7 +37,7 @@ def headers(r):
 @app.post("/import")
 def import_courses():
     d = request.get_json()
-    user, gid = d["user"].strip().lower().split("@")[0], d.get("gid", "").strip()
+    user = d["user"].strip().lower().split("@")[0]
     if URL:
         k = "try:" + request.headers.get("x-forwarded-for", "?").split(",")[0]
         n = db("INCR", k)
@@ -77,18 +77,14 @@ def import_courses():
     found = ids.pop() if len(ids) == 1 else ""
     if URL:
         u = load(user)
-        if found:  # read from CMS, so it replaces any earlier claim
+        u.pop("gid", None)
+        if found:  # only an ID read from CMS counts
             u["gid"] = found
             db("SET", "id:" + found, user)
-        elif re.fullmatch(r"\d{2}-\d{4,5}", gid) and not u.get("gid") and db("SET", "id:" + gid, user, "NX"):
-            u["gid"] = gid
         u["name"] = name
         db("SET", "u:" + user, json.dumps(u))
         db("SET", "t:" + token, user, "EX", 2592000)
-        gid = u.get("gid", "")
-    else:
-        gid = found
-    return jsonify(courses=courses, name=name, token=token, gid=gid)
+    return jsonify(courses=courses, name=name, token=token, gid=found)
 
 @app.post("/api/<action>")
 def api(action):

@@ -13,12 +13,14 @@ progress{width:100%;accent-color:var(--ink)}
 #cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.cell{border:1px solid var(--line);border-radius:6px;min-height:90px;padding:4px;font-size:.75rem;overflow-wrap:anywhere}.cell span,.cell b{display:block}.now{border:2px solid var(--ink)}
 @media(max-width:600px){.cell{font-size:.55rem;min-height:60px;padding:2px}}
 </style></head><body>
-<header hidden><button id="menu" aria-label="Menu">☰</button><b>Finals planner</b><button id="theme">Theme</button></header>
+<header hidden><button id="menu" aria-label="Menu">☰</button><b>Finals planner</b><button id="theme"></button></header>
 <nav hidden><a href="#home">Home</a><a href="#plan">My plan</a><a href="#board">Leaderboard</a><a href="#groups">Study groups</a></nav>
 <main></main>
 <script>
 let S={hours:7,subs:[]};try{S=Object.assign(S,JSON.parse(localStorage.getItem('planner')))}catch(e){}
-S.ticks=S.ticks||[];let social=null,msg='';
+S.ticks=S.ticks||[];
+if(!S.themeV){delete S.theme;S.themeV=1}
+const device=window.matchMedia?matchMedia('(prefers-color-scheme: dark)'):{matches:false};let social=null,msg='';
 const q=s=>document.querySelector(s),main=q('main');
 const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const at=n=>{const d=new Date();d.setDate(d.getDate()+n);return key(d)};
@@ -81,7 +83,7 @@ const views={
   home(){
     const today=S.subs.filter(s=>s.items.some(i=>i.day===at(0)));
     return `<section><h1>Hi ${esc(S.name)}</h1><p>ID: ${esc(S.gid||'not found')}</p><p>Streak: ${streak()} days</p>${bar('Overall progress',pct())}</section>
-    <section><h2>Today</h2>${today.map(s=>`<p>${esc(s.name)}</p>`).join('')||'<p>Nothing scheduled. Set your exam dates in My plan.</p>'}<a href="#plan" style="color:inherit">Open my plan</a></section>
+    <section><h2>Today</h2>${today.map(s=>`<p>${esc(s.name)}</p>`).join('')||'<p>Nothing scheduled. Set your exam dates in My plan.</p>'}<a href="#plan" style="color:inherit">Open my plan</a>${(S.courses||[]).some(c=>!S.subs.some(s=>s.name===c.name))?'<p>Some subjects still need a final date. Add them in My plan.</p>':''}</section>
     <button data-act="logout">Sync courses again</button>`;
   },
   plan(){
@@ -113,9 +115,12 @@ const views={
   }
 };
 function draw(){
-  document.documentElement.dataset.theme=S.theme||'light';
+  const mode=S.theme||(device.matches?'dark':'light');
+  document.documentElement.dataset.theme=mode;
+  q('#theme').textContent=mode==='dark'?'☀️':'🌙';
+  q('#theme').setAttribute('aria-label',mode==='dark'?'Switch to light mode':'Switch to dark mode');
   q('header').hidden=!S.token;
-  if(!S.token){q('nav').hidden=true;main.innerHTML=`<form id="login" method="post" style="max-width:360px;margin:8vh auto"><h1>Log in</h1><label>GUC username<input name="user" required></label><label>Password<input name="password" type="password" required></label><label>GUC ID (for study groups)<input name="gid" placeholder="49-12345"></label><p><small>Your password is sent to this site's server to read CMS and is not saved. Not affiliated with GUC.</small></p><button>Log in</button> <small id="status">${esc(msg)}</small></form>`;return}
+  if(!S.token){q('nav').hidden=true;main.innerHTML=`<form id="login" method="post" style="max-width:360px;margin:8vh auto"><h1>Log in</h1><label>GUC username<input name="user" required></label><label>Password<input name="password" type="password" required></label><p><small>Your password is sent to this site's server to read CMS and is not saved. Not affiliated with GUC.</small></p><button>Log in</button> <small id="status">${esc(msg)}</small></form>`;return}
   const v=views[location.hash.slice(1)]||views.home;
   main.innerHTML=(msg?`<p>${esc(msg)}</p>`:'')+v();
 }
@@ -123,10 +128,10 @@ function route(){msg='';q('nav').hidden=true;if(S.token&&S.planned!==at(0))plan(
 main.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target.elements,status=q('#status');status.textContent='Reading CMS...';
   try{
-    const d=await post('/import',{user:f.user.value,password:f.password.value,gid:f.gid.value});
+    const d=await post('/import',{user:f.user.value,password:f.password.value});
     Object.assign(S,{token:d.token,name:d.name,gid:d.gid,courses:d.courses});
     d.courses.forEach(c=>{const s=S.subs.find(x=>x.name===c.name);if(s)c.items.forEach(t=>{if(!s.items.some(i=>i.t===t))s.items.push({t,done:false})})});
-    S.planned='';msg='';save();location.hash=d.courses.every(c=>S.subs.some(s=>s.name===c.name))?'home':'plan';route();
+    S.planned='';msg='';save();history.replaceState(null,'','#home');route();
   }catch(err){status.textContent=err.message}
 });
 main.addEventListener('change',e=>{
@@ -146,6 +151,9 @@ main.addEventListener('click',e=>{
   else call(act,{group:g,who,name:q('#gname')?.value,gid:q('#fid')?.value});
 });
 q('#menu').onclick=()=>q('nav').hidden=!q('nav').hidden;
-q('#theme').onclick=()=>{S.theme=S.theme==='dark'?'light':'dark';save();draw()};
+q('#theme').onclick=()=>{const next=document.documentElement.dataset.theme==='dark'?'light':'dark';
+  if(next===(device.matches?'dark':'light'))delete S.theme;else S.theme=next;
+  save();draw()};
+device.addEventListener?.('change',draw);
 onhashchange=route;route();
 </script></body></html>
