@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Finals planner</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Finals planner</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2040%2040%22%20width%3D%2238%22%20height%3D%2238%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%23000%22%20stroke%3D%22%23ffce00%22%20stroke-width%3D%221.5%22/%3E%3Cpath%20d%3D%22M10%2029h20%22%20stroke%3D%22%23e4211b%22%20stroke-width%3D%223.5%22%20stroke-linecap%3D%22round%22/%3E%3Cpath%20d%3D%22M11%2018l6%206%2012-13%22%20fill%3D%22none%22%20stroke%3D%22%23ffce00%22%20stroke-width%3D%224.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#fff;--ink:#000;--line:#ddd;--mute:#666;color-scheme:light}
@@ -36,10 +36,15 @@ nav a.on,nav a:hover{background:var(--gold);color:#000}
 progress{accent-color:var(--gold)}input[type=checkbox]{accent-color:var(--red)}
 .cell b{color:var(--red)}.cell.now{border:2px solid var(--gold)}.cell.sel{background:var(--line)}
 input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-top:3px solid var(--red);border-radius:16px;padding:20px;width:min(92vw,340px)}
+dialog[open]{animation:up .25s ease}dialog::backdrop{background:#0008;backdrop-filter:blur(3px)}
+.grid{display:grid;gap:6px;margin:8px 0 16px}.grid button{padding:8px 0}.grid button.on{background:var(--gold);color:#000;font-weight:700}
+#shown{font-size:2.4rem;font-weight:700;text-align:center;color:var(--head)}
 </style></head><body>
-<header hidden><button id="menu" aria-label="Menu">☰</button><b>Finals planner</b><button id="theme"></button></header>
+<header hidden><button id="menu" aria-label="Menu">☰</button><a href="#home" aria-label="Home" style="line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="38" height="38"><rect width="40" height="40" rx="11" fill="#000" stroke="#ffce00" stroke-width="1.5"/><path d="M10 29h20" stroke="#e4211b" stroke-width="3.5" stroke-linecap="round"/><path d="M11 18l6 6 12-13" fill="none" stroke="#ffce00" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a><span style="flex:1"></span><button id="theme"></button></header>
 <nav><a href="#home">Home</a><a href="#plan">My plan</a><a href="#board">Leaderboard</a><a href="#groups">Study groups</a><a href="#home" id="out">Log out</a></nav>
 <main></main>
+<dialog id="picker" aria-label="Choose start time"></dialog>
 <script>
 let S={hours:7,subs:[]};try{S=Object.assign(S,JSON.parse(localStorage.getItem('planner')))}catch(e){}
 S.ticks=S.ticks||[];
@@ -155,7 +160,7 @@ const views={
     return `${dates.length?`<section><h2>When are your finals?</h2>${dates.map(c=>`<label>${esc(c.name)}<input type="date" min="${at(0)}" data-course="${esc(c.name)}"></label>`).join('')}</section>`:''}
     ${S.started?'':`<section><h2>Ready to start?</h2><p>${S.subs.length?'Your plan counts from the day you press the button.':'Add your final dates first.'}</p><button data-act="start" ${S.subs.length?'':'disabled'}>Create plan</button></section>`}
     <section><button data-act="prev">Previous</button> <b>${first.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</b> <button data-act="next">Next</button><div id="cal">${cal}</div></section>
-    <section><div><button data-act="back">‹ Previous day</button> <button data-act="today">Today</button> <button data-act="fwd">Next day ›</button></div><h2>${sel===at(0)?'Today':new Date(sel+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</h2><label>Start studying at<input type="time" data-set="start" value="${S.start||'10:00'}"></label><label>Hours per day (max 7)<input type="number" min="1" max="7" data-set="hours" value="${S.hours}"></label>${items().some(i=>i.day===sel&&!i.done&&i.len<full(i))?'<p><small>Some sessions are shortened so everything fits before your finals.</small></p>':''}${(sel===at(0)?today:today.replace(/type="checkbox"/g,'type="checkbox" disabled'))||'<p>Nothing scheduled.</p>'}</section>
+    <section><div><button data-act="back">‹ Previous day</button> <button data-act="today">Today</button> <button data-act="fwd">Next day ›</button></div><h2>${sel===at(0)?'Today':new Date(sel+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</h2><label>Start studying at</label><button data-act="time">🕒 ${S.start||'10:00'}</button><label>Hours per day (max 7)<input type="number" min="1" max="7" data-set="hours" value="${S.hours}"></label>${items().some(i=>i.day===sel&&!i.done&&i.len<full(i))?'<p><small>Some sessions are shortened so everything fits before your finals.</small></p>':''}${(sel===at(0)?today:today.replace(/type="checkbox"/g,'type="checkbox" disabled'))||'<p>Nothing scheduled.</p>'}</section>
     <section><h2>Subjects</h2>${S.subs.map((s,si)=>`<p>${esc(s.name)}: final ${s.date}${S.started&&s.items.some(i=>!i.done&&!i.day)?`, ${s.items.filter(i=>!i.done&&!i.day).length} items don’t fit in your hours`:''} <button data-act="remove" data-n="${si}">Remove</button></p>`).join('')}</section>`;
   },
   board(){
@@ -205,7 +210,8 @@ main.addEventListener('click',e=>{
   const cell=e.target.closest('[data-day]');
   if(cell){sel=cell.dataset.day;draw();return}
   const {act,g,n,who}=e.target.dataset;if(!act)return;
-  if(act==='start'){items().forEach(i=>{if(!i.done){i.carry=false;i.day=null}});S.started=at(0);sel=at(0);plan();draw()}
+  if(act==='time')openPicker();
+  else if(act==='start'){items().forEach(i=>{if(!i.done){i.carry=false;i.day=null}});S.started=at(0);sel=at(0);plan();draw()}
   else if(act==='back'||act==='fwd'||act==='today'){const d=new Date(sel+'T12:00');d.setDate(d.getDate()+(act==='fwd'?1:-1));sel=act==='today'?at(0):key(d);draw()}
   else if(act==='logout'){delete S.token;save();draw()}
   else if(act==='prev'||act==='next'){S.shift=(S.shift||0)+(act==='next'?1:-1);draw()}
@@ -216,6 +222,19 @@ q('#out').onclick=async e=>{e.preventDefault();q('nav').classList.remove('open')
   clearTimeout(timer);await cloud(true); // save the latest progress first
   const token=S.token;delete S.token;store();history.replaceState(null,'','#home');msg='';draw();
   post('/api/logout',{token}).catch(()=>{})};
+const picker=q('#picker');let hh='10',mm='00';
+function pick(){
+  const grid=(list,cur,type,cols)=>`<div class="grid" style="grid-template-columns:repeat(${cols},1fr)">${list.map(v=>`<button data-${type}="${v}" class="${v===cur?'on':''}">${v}</button>`).join('')}</div>`;
+  const pad=n=>String(n).padStart(2,'0');
+  picker.innerHTML=`<div id="shown">${hh}:${mm}</div><small>Hour</small>${grid([...Array(24)].map((_,n)=>pad(n)),hh,'h',6)}<small>Minutes</small>${grid([...Array(12)].map((_,n)=>pad(n*5)),mm,'m',6)}<button data-x="cancel">Cancel</button> <button data-x="ok">Set time</button>`;
+}
+function openPicker(){[hh,mm]=(S.start||'10:00').split(':');pick();picker.showModal?picker.showModal():picker.setAttribute('open','')}
+const shut=()=>picker.close?picker.close():picker.removeAttribute('open');
+picker.onclick=e=>{
+  if(e.target===picker){const r=picker.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)shut();return}
+  const {h,m,x}=e.target.dataset;
+  if(h){hh=h;pick()}else if(m){mm=m;pick()}else if(x){if(x==='ok'){S.start=hh+':'+mm;save();draw()}shut()}
+};
 q('#menu').onclick=e=>{e.stopPropagation();q('nav').classList.toggle('open')};
 document.addEventListener('click',e=>{if(!e.target.closest('nav'))q('nav').classList.remove('open')});
 q('#theme').onclick=e=>{
