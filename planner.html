@@ -26,8 +26,17 @@ progress{width:100%;accent-color:var(--go)}
 .day{font-weight:700;margin-top:10px}
 small{color:var(--mute)}
 .list{max-height:320px;overflow:auto}
+main{max-width:1600px}
+#cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+#cal .cell{border:1px solid var(--line);border-radius:6px;min-height:100px;padding:4px;display:flex;flex-direction:column;gap:2px;text-align:left;border-color:var(--line);color:var(--ink);overflow:hidden;font-size:.75rem}
+#cal .sel{border:2px solid var(--ink)}
+#cal span{overflow:hidden;overflow-wrap:anywhere}
+.bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+@media(max-width:600px){#cal .cell{min-height:62px;font-size:.6rem;padding:2px}}
 </style></head><body><main>
 <h1>Finals planner</h1>
+<div id="warn"></div>
+<section><div class="bar"><button id="prev">Previous</button><h2 id="month"></h2><button id="next">Next</button></div><div id="cal"></div></section>
 <section id="today"></section>
 <div id="grid"></div>
 <p></p>
@@ -48,8 +57,8 @@ small{color:var(--mute)}
 <button>Add subject</button> <small id="msg" role="status"></small>
 </form>
 <form id="set"><div class="row">
-<label>Study hours per day<input name="hours" type="number" min="1" max="12" step="0.5"></label>
-<label>Minutes per item<input name="mins" type="number" min="10" max="240" step="5"></label>
+<label>Study hours per day<input name="hours" type="number" min="1" max="7" step="0.5"></label>
+<label>Most minutes per item<input name="mins" type="number" min="10" max="240" step="5"></label>
 <button type="button" id="redo">Reschedule unfinished work</button>
 </div></form>
 </main>
@@ -63,47 +72,89 @@ const left=date=>Math.round((new Date(date+'T12:00')-new Date(at(0)+'T12:00'))/8
 const nice=k=>new Date(k+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
 const esc=t=>t.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 function save(){try{localStorage.setItem('planner',JSON.stringify(S))}catch(e){}}
+const clean=t=>t.replace(/^\s*\d+\s*[-.):]\s*/,'');
+const num=t=>+(clean(t).match(/\d+/)||[1e6])[0];
+const kind=t=>/lecture/i.test(t)?0:/tutorial|sheet|assignment/i.test(t)?1:2;
+let sel=at(0),view=new Date();view.setDate(1);
 function plan(){
+  const now=at(0);S.hours=Math.min(7,S.hours);S.planned=now;
   S.subs.sort((a,b)=>a.date.localeCompare(b.date));
-  S.subs.forEach((s,si)=>{
-    const todo=s.items.filter(i=>!i.done);
-    let n=Math.max(1,left(s.date));
-    if(n>2)n--; // last day stays free for revision
-    const rate=todo.length/n,phase=si/S.subs.length;
-    let next=0;
-    for(let d=0;d<n;d++){
-      const upto=d===n-1?todo.length:Math.floor((d+1)*rate+phase);
-      while(next<upto)todo[next++].day=at(d);
+  const q=S.subs.map(s=>{
+    s.items.sort((a,b)=>num(a.t)-num(b.t)||kind(a.t)-kind(b.t));
+    const todo=s.items.filter(i=>!i.done);todo.forEach(i=>i.day=null);
+    const n=left(s.date);
+    return {s,todo,all:[...todo],end:n<0?0:n>2?n-1:Math.max(1,n)}; // day before the final stays free
+  });
+  const on={}; // subjects per day
+  S.subs.forEach(s=>s.items.forEach(i=>{if(i.done&&i.day===now)(on[now]=on[now]||new Set()).add(s)}));
+  const last=Math.max(0,...q.map(x=>x.end));
+  for(let d=0;d<last;d++){
+    const k=at(d),set=on[k]=on[k]||new Set();
+    const live=q.filter(x=>d<x.end&&x.todo.length);
+    const rate=x=>x.todo.length/(x.end-d);
+    live.sort((a,b)=>(b.end-d===1)-(a.end-d===1)||rate(b)-rate(a)||a.end-b.end);
+    for(const x of live){
+      if(!set.has(x.s)&&set.size>=3)continue;
+      set.add(x.s);
+      const c=x.end-d===1?x.todo.length:Math.ceil(rate(x)*Math.max(1,live.length/3));
+      x.todo.splice(0,c).forEach(i=>i.day=k);
     }
+  }
+  q.forEach(x=>{ // anything still unplaced goes on the latest suitable day
+    if(!x.todo.length||!x.end)return;
+    let k=at(x.end-1);
+    for(let d=x.end-1;d>=0;d--){const set=on[at(d)];if(set.has(x.s)||set.size<3){k=at(d);set.add(x.s);break}}
+    x.todo.forEach(i=>i.day=k);
   });
   save();draw();
 }
-const task=(s,si,i,ii,withName)=>`<label class="task"><input type="checkbox" data-s="${si}" data-i="${ii}" ${i.done?'checked':''}><span>${withName?esc(s.name)+': ':''}${esc(i.t)}</span></label>`;
+const clock=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const range=(a,b)=>clock(Math.round(a))+'–'+clock(Math.round(b));
+const code=n=>(n.match(/[A-Z]{3,5}\s?\d{3,4}/)||[n])[0];
+function dayPlan(k){ // the day's time is split equally between its subjects
+  const list=S.subs.map((s,si)=>({s,si,items:s.items.map((i,ii)=>[i,ii]).filter(x=>x[0].day===k)})).filter(x=>x.items.length);
+  const count=list.reduce((n,x)=>n+x.items.length,0);
+  return {list,share:list.length?Math.min(S.hours*60,count*S.mins)/list.length:0};
+}
 function draw(){
-  const per={};S.subs.forEach(s=>s.items.forEach(i=>{if(!i.done)per[i.day]=(per[i.day]||0)+1}));
-  const peak=Math.round(Math.max(0,...Object.values(per))*S.mins/6)/10;
-  const now=at(0);let t='',count=0;
-  S.subs.forEach((s,si)=>s.items.forEach((i,ii)=>{
-    if(i.day===now||(!i.done&&i.day<now)){t+=task(s,si,i,ii,true);if(!i.done)count++}
-  }));
-  const h=Math.round(count*S.mins/6)/10;
-  $('today').innerHTML='<h2>Today</h2>'+(peak>S.hours?`<p><b>This doesn’t fit in ${S.hours} hours a day. Your busiest day needs ${peak}.</b> Lower the minutes per item, add hours or remove less important items.</p>`:'')+(t?`<p>${h} hours left${''}</p>`+t:S.subs.length?'<p>Nothing scheduled today.</p>':'<p>Add your first subject below to get a plan.</p>');
-  $('grid').innerHTML=S.subs.map((s,si)=>{
-    const done=s.items.filter(i=>i.done).length,d=left(s.date);
-    let last='',list='';
-    s.items.forEach((i,ii)=>{
-      if(i.done)return;
-      if(i.day!==last){last=i.day;list+=`<div class="day">${nice(i.day)}</div>`}
-      list+=task(s,si,i,ii);
+  const now=at(0);
+  $('warn').innerHTML='';
+  $('month').textContent=view.toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+  let h=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<small>${d}</small>`).join('')+'<i></i>'.repeat(view.getDay());
+  const days=new Date(view.getFullYear(),view.getMonth()+1,0).getDate();
+  for(let n=1;n<=days;n++){
+    const k=key(new Date(view.getFullYear(),view.getMonth(),n));
+    const tags=S.subs.map(s=>(s.date===k?`<b>Final ${esc(code(s.name))}</b>`:'')+(s.items.some(i=>i.day===k)?`<span>${esc(code(s.name))}</span>`:'')).join('');
+    h+=`<div class="cell${k===now?' sel':''}">${n}${tags}</div>`;
+  }
+  $('cal').innerHTML=h;
+  const {list,share}=dayPlan(now),set=S.startOn===now;
+  let t=`<h2>Today</h2><label>When are you going to start studying today?<input type="time" id="go" value="${set?S.start:''}"></label>`;
+  if(!list.length)t+='<p>Nothing scheduled today.</p>';
+  else if(!set)t+='<p>Enter a time to see your schedule.</p>';
+  else{
+    const [hh,mm]=S.start.split(':').map(Number);let at0=hh*60+mm,short=1e3;
+    list.forEach(x=>{
+      const each=share/x.items.length;short=Math.min(short,each);
+      t+=`<div class="day">${range(at0,at0+share)} ${esc(code(x.s.name))}</div>`;
+      x.items.forEach(([i,ii],n)=>t+=`<label class="task"><input type="checkbox" data-s="${x.si}" data-i="${ii}" ${i.done?'checked':''}><span>${range(at0+n*each,at0+(n+1)*each)} ${esc(clean(i.t))}</span></label>`);
+      at0+=share+10;
     });
-    const fin=s.items.map((i,ii)=>i.done?task(s,si,i,ii):'').join('');
-    return `<section><h2>${esc(s.name)}</h2><small>Final ${nice(s.date)}, ${d>0?d+' days left':d?'passed':'today'}. ${done} of ${s.items.length} done.</small><progress value="${done}" max="${s.items.length}"></progress><div class="list">${list||'<p>All done. Time to revise.</p>'}${fin?'<div class="day">Finished</div>'+fin:''}</div><button data-del="${si}">Remove subject</button></section>`;
+    if(short<20)t+=`<p><small>Today is packed: about ${Math.max(1,Math.round(short))} minutes per item.</small></p>`;
+  }
+  $('today').innerHTML=t;
+  $('grid').innerHTML=S.subs.map((s,si)=>{
+    const done=s.items.filter(i=>i.done).length;
+    return `<section><h2>${esc(s.name)}</h2><small>Final ${nice(s.date)}. ${done} of ${s.items.length} done.</small><progress value="${done}" max="${s.items.length}"></progress><button data-del="${si}">Remove subject</button></section>`;
   }).join('');
 }
+$('today').addEventListener('change',e=>{if(e.target.id==='go'&&e.target.value){S.start=e.target.value;S.startOn=at(0);save();draw()}});
+$('prev').onclick=()=>{view.setMonth(view.getMonth()-1);draw()};
+$('next').onclick=()=>{view.setMonth(view.getMonth()+1);draw()};
 document.addEventListener('change',e=>{
   const c=e.target.dataset;
   if(c.s!==undefined){S.subs[c.s].items[c.i].done=e.target.checked;save();draw()}
-  else if(e.target.form===$('set')){S[e.target.name]=+e.target.value||S[e.target.name];plan()}
+  else if(e.target.form===$('set')){S[e.target.name]=e.target.name==='start'?e.target.value||S.start:+e.target.value||S[e.target.name];plan()}
 });
 let armed=null;
 document.addEventListener('click',e=>{
@@ -124,11 +175,12 @@ $('add').onsubmit=e=>{
   e.target.reset();$('msg').textContent='Subject added.';plan();
 };
 $('redo').onclick=plan;
+if(S.v!==3){if(!S.v)S.hours=7;S.v=3;S.planned=''}
 let found=[];
 $('file').onchange=async e=>{
   try{
     found=JSON.parse(await e.target.files[0].text());
-    $('dates').innerHTML=found.map((c,i)=>`<label>When is the ${esc(c.name)} final? (${c.items.length} items)<input type="date" min="${at(0)}" data-n="${i}"></label>`).join('')+'<button>Make my plan</button> <small>Subjects without a date are skipped.</small>';
+    $('dates').innerHTML=found.map((c,i)=>`<label>When is the ${esc(c.name)} final? (${c.items.length} items)<input type="date" min="${at(0)}" data-n="${i}" value="${(S.subs.find(s=>s.name===c.name)||{}).date||''}"></label>`).join('')+'<button>Make my plan</button> <small>Subjects without a date are skipped.</small>';
   }catch(err){$('dates').textContent='That file could not be read. Run the script again and choose cms.json.'}
 };
 $('imp').onsubmit=e=>{
@@ -143,5 +195,5 @@ $('imp').onsubmit=e=>{
   e.target.reset();$('dates').innerHTML='';plan();
 };
 $('set').elements.hours.value=S.hours;$('set').elements.mins.value=S.mins;
-draw();
+S.planned===at(0)?draw():plan();
 </script></body></html>
