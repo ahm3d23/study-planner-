@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Finals planner</title><link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2040%2040%22%20width%3D%2238%22%20height%3D%2238%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%23000%22%20stroke%3D%22%23ffce00%22%20stroke-width%3D%221.5%22/%3E%3Cpath%20d%3D%22M10%2029h20%22%20stroke%3D%22%23e4211b%22%20stroke-width%3D%223.5%22%20stroke-linecap%3D%22round%22/%3E%3Cpath%20d%3D%22M11%2018l6%206%2012-13%22%20fill%3D%22none%22%20stroke%3D%22%23ffce00%22%20stroke-width%3D%224.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Finals planner</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#fff;--ink:#000;--line:#ddd;--mute:#666;color-scheme:light}
@@ -40,8 +40,13 @@ dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border
 dialog[open]{animation:up .25s ease}dialog::backdrop{background:#0008;backdrop-filter:blur(3px)}
 .grid{display:grid;gap:6px;margin:8px 0 16px}.grid button{padding:8px 0}.grid button.on{background:var(--gold);color:#000;font-weight:700}
 #shown{font-size:2.4rem;font-weight:700;text-align:center;color:var(--head)}
+#theme,[data-act=time]{border-color:var(--line)}#theme:hover,[data-act=time]:hover{background:var(--line);color:var(--ink)}
+.wheels{position:relative;display:flex;justify-content:center;gap:12px;margin:8px 0 16px}
+.wheels::before{content:"";position:absolute;left:0;right:0;top:80px;height:40px;border-radius:10px;background:var(--line)}
+.wheel{position:relative;height:200px;width:80px;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;padding:80px 0;-webkit-mask-image:linear-gradient(transparent,#000 40%,#000 60%,transparent);mask-image:linear-gradient(transparent,#000 40%,#000 60%,transparent)}
+.wheel::-webkit-scrollbar{display:none}.wheel div{height:40px;line-height:40px;text-align:center;font-size:1.6rem;font-variant-numeric:tabular-nums;scroll-snap-align:center;cursor:pointer}
 </style></head><body>
-<header hidden><button id="menu" aria-label="Menu">☰</button><a href="#home" aria-label="Home" style="line-height:0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="38" height="38"><rect width="40" height="40" rx="11" fill="#000" stroke="#ffce00" stroke-width="1.5"/><path d="M10 29h20" stroke="#e4211b" stroke-width="3.5" stroke-linecap="round"/><path d="M11 18l6 6 12-13" fill="none" stroke="#ffce00" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a><span style="flex:1"></span><button id="theme"></button></header>
+<header hidden><button id="menu" aria-label="Menu">☰</button><b>Finals planner</b><button id="theme"></button></header>
 <nav><a href="#home">Home</a><a href="#plan">My plan</a><a href="#board">Leaderboard</a><a href="#groups">Study groups</a><a href="#home" id="out">Log out</a></nav>
 <main></main>
 <dialog id="picker" aria-label="Choose start time"></dialog>
@@ -55,6 +60,9 @@ const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+Stri
 const at=n=>{const d=new Date();d.setDate(d.getDate()+n);return key(d)};
 const left=k=>Math.round((new Date(k+'T12:00')-new Date(at(0)+'T12:00'))/864e5);
 let sel=at(0);
+const icon=d=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" style="vertical-align:-4px">${d}</svg>`;
+const time12=v=>{v%=1440;const h=Math.floor(v/60);return (h%12||12)+':'+String(v%60).padStart(2,'0')+(h<12?' AM':' PM')};
+const toMin=t=>t.split(':').reduce((h,x)=>h*60+ +x,0);
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const clean=t=>t.replace(/^\s*\d+\s*[-.):]\s*/,'');
 const code=n=>(n.match(/[A-Z]{3,5}\s?\d{3,4}/)||[n])[0];
@@ -153,14 +161,14 @@ const views={
     for(let n=1;n<=new Date(y,m+1,0).getDate();n++){const k=key(new Date(y,m,n));
       cal+=`<div class="cell${k===at(0)?' now':''}${k===sel?' sel':''}" data-day="${k}">${n}${S.subs.map(s=>(s.date===k?`<b>Final ${esc(code(s.name))}</b>`:'')+(s.items.some(i=>i.day===k)?`<span>${esc(code(s.name))}</span>`:'')).join('')}</div>`}
     let t=(S.start||'10:00').split(':').reduce((h,x)=>h*60+ +x,0),today='';
-    const clock=v=>String(Math.floor(v/60)%24).padStart(2,'0')+':'+String(v%60).padStart(2,'0');
+    const clock=time12;
     S.subs.forEach((s,si)=>{const mine=s.items.map((i,ii)=>[i,ii]).filter(x=>x[0].day===sel);
       mine.forEach(([i,ii])=>{today+=`<small>${clock(t)}–${clock(t+mins(i))}</small>`+task(s,si,i,ii);t+=mins(i)+10})});
     const dates=(S.courses||[]).filter(c=>!S.subs.some(s=>s.name===c.name));
     return `${dates.length?`<section><h2>When are your finals?</h2>${dates.map(c=>`<label>${esc(c.name)}<input type="date" min="${at(0)}" data-course="${esc(c.name)}"></label>`).join('')}</section>`:''}
     ${S.started?'':`<section><h2>Ready to start?</h2><p>${S.subs.length?'Your plan counts from the day you press the button.':'Add your final dates first.'}</p><button data-act="start" ${S.subs.length?'':'disabled'}>Create plan</button></section>`}
     <section><button data-act="prev">Previous</button> <b>${first.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</b> <button data-act="next">Next</button><div id="cal">${cal}</div></section>
-    <section><div><button data-act="back">‹ Previous day</button> <button data-act="today">Today</button> <button data-act="fwd">Next day ›</button></div><h2>${sel===at(0)?'Today':new Date(sel+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</h2><label>Start studying at</label><button data-act="time">🕒 ${S.start||'10:00'}</button><label>Hours per day (max 7)<input type="number" min="1" max="7" data-set="hours" value="${S.hours}"></label>${items().some(i=>i.day===sel&&!i.done&&i.len<full(i))?'<p><small>Some sessions are shortened so everything fits before your finals.</small></p>':''}${(sel===at(0)?today:today.replace(/type="checkbox"/g,'type="checkbox" disabled'))||'<p>Nothing scheduled.</p>'}</section>
+    <section><div><button data-act="back">‹ Previous day</button> <button data-act="today">Today</button> <button data-act="fwd">Next day ›</button></div><h2>${sel===at(0)?'Today':new Date(sel+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</h2><label>Start studying at</label><button data-act="time">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')} ${time12(toMin(S.start||'10:00'))}</button><label>Hours per day (max 7)<input type="number" min="1" max="7" data-set="hours" value="${S.hours}"></label>${items().some(i=>i.day===sel&&!i.done&&i.len<full(i))?'<p><small>Some sessions are shortened so everything fits before your finals.</small></p>':''}${(sel===at(0)?today:today.replace(/type="checkbox"/g,'type="checkbox" disabled'))||'<p>Nothing scheduled.</p>'}</section>
     <section><h2>Subjects</h2>${S.subs.map((s,si)=>`<p>${esc(s.name)}: final ${s.date}${S.started&&s.items.some(i=>!i.done&&!i.day)?`, ${s.items.filter(i=>!i.done&&!i.day).length} items don’t fit in your hours`:''} <button data-act="remove" data-n="${si}">Remove</button></p>`).join('')}</section>`;
   },
   board(){
@@ -177,7 +185,7 @@ const views={
 function draw(){
   const mode=S.theme||(device.matches?'dark':'light');
   document.documentElement.dataset.theme=mode;
-  q('#theme').textContent=mode==='dark'?'☀️':'🌙';
+  q('#theme').innerHTML=mode==='dark'?icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'):icon('<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/>');
   q('#theme').setAttribute('aria-label',mode==='dark'?'Switch to light mode':'Switch to dark mode');
   q('header').hidden=!S.token;
   if(!S.token){q('nav').classList.remove('open');main.innerHTML=`<form id="login" method="post" style="max-width:360px;margin:8vh auto"><h1>Log in</h1><label>GUC username<input name="user" required></label><label>Password<input name="password" type="password" required></label><p><small>Your password is sent to this site's server to read CMS and is not saved. Not affiliated with GUC.</small></p><button>Log in</button> <small id="status">${esc(msg)}</small></form>`;return}
@@ -222,18 +230,26 @@ q('#out').onclick=async e=>{e.preventDefault();q('nav').classList.remove('open')
   clearTimeout(timer);await cloud(true); // save the latest progress first
   const token=S.token;delete S.token;store();history.replaceState(null,'','#home');msg='';draw();
   post('/api/logout',{token}).catch(()=>{})};
-const picker=q('#picker');let hh='10',mm='00';
-function pick(){
-  const grid=(list,cur,type,cols)=>`<div class="grid" style="grid-template-columns:repeat(${cols},1fr)">${list.map(v=>`<button data-${type}="${v}" class="${v===cur?'on':''}">${v}</button>`).join('')}</div>`;
+const picker=q('#picker'),ROW=40,LOOPS=5;
+const column=(id,list,loops,label)=>`<div class="wheel" id="${id}" data-size="${list.length}" data-loops="${loops}" tabindex="0" aria-label="${label}">${[...Array(list.length*loops)].map((_,n)=>`<div data-n="${n}">${list[n%list.length]}</div>`).join('')}</div>`;
+const value=w=>{const n=Math.round(w.scrollTop/ROW),size=+w.dataset.size;return +w.dataset.loops>1?n%size:Math.min(size-1,Math.max(0,n))};
+function openPicker(){
   const pad=n=>String(n).padStart(2,'0');
-  picker.innerHTML=`<div id="shown">${hh}:${mm}</div><small>Hour</small>${grid([...Array(24)].map((_,n)=>pad(n)),hh,'h',6)}<small>Minutes</small>${grid([...Array(12)].map((_,n)=>pad(n*5)),mm,'m',6)}<button data-x="cancel">Cancel</button> <button data-x="ok">Set time</button>`;
+  picker.innerHTML=`<div class="wheels">${column('wh',[12,1,2,3,4,5,6,7,8,9,10,11],LOOPS,'Hour')}${column('wm',[...Array(60)].map((_,n)=>pad(n)),LOOPS,'Minutes')}${column('wp',['AM','PM'],1,'AM or PM')}</div><button data-x="cancel">Cancel</button> <button data-x="ok" style="float:right">Save</button>`;
+  picker.showModal?picker.showModal():picker.setAttribute('open','');
+  const [h,m]=(S.start||'10:00').split(':').map(Number);
+  [h%12,m,h<12?0:1].forEach((v,k)=>{
+    const w=picker.querySelectorAll('.wheel')[k],size=+w.dataset.size,middle=+w.dataset.loops>1?size*2:0;
+    w.scrollTop=(middle+v)*ROW;
+    if(middle){let t;w.onscroll=()=>{clearTimeout(t);t=setTimeout(()=>{const home=(middle+value(w))*ROW;if(Math.abs(w.scrollTop-home)>size*ROW/2)w.scrollTop=home},200)}} // endless wheel
+  });
 }
-function openPicker(){[hh,mm]=(S.start||'10:00').split(':');pick();picker.showModal?picker.showModal():picker.setAttribute('open','')}
 const shut=()=>picker.close?picker.close():picker.removeAttribute('open');
 picker.onclick=e=>{
   if(e.target===picker){const r=picker.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)shut();return}
-  const {h,m,x}=e.target.dataset;
-  if(h){hh=h;pick()}else if(m){mm=m;pick()}else if(x){if(x==='ok'){S.start=hh+':'+mm;save();draw()}shut()}
+  const {n,x}=e.target.dataset;
+  if(n)e.target.parentNode.scrollTo?.({top:n*ROW,behavior:'smooth'});
+  else if(x){if(x==='ok'){const [h,m,half]=[...picker.querySelectorAll('.wheel')].map(value);S.start=String(h+half*12).padStart(2,'0')+':'+String(m).padStart(2,'0');save();draw()}shut()}
 };
 q('#menu').onclick=e=>{e.stopPropagation();q('nav').classList.toggle('open')};
 document.addEventListener('click',e=>{if(!e.target.closest('nav'))q('nav').classList.remove('open')});
