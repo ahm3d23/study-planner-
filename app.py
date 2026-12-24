@@ -12,7 +12,7 @@ SKIP = re.compile(r"solution|model answer|announcement|grade", re.I)
 URL = os.getenv("KV_REST_API_URL") or os.getenv("UPSTASH_REDIS_REST_URL")
 KEY = os.getenv("KV_REST_API_TOKEN") or os.getenv("UPSTASH_REDIS_REST_TOKEN")
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 4096
+app.config["MAX_CONTENT_LENGTH"] = 500_000
 
 def db(*cmd):
     r = requests.post(URL, json=cmd, headers={"Authorization": f"Bearer {KEY}"}, timeout=10)
@@ -101,7 +101,23 @@ def import_courses():
         u["name"] = name
         db("SET", "u:" + user, json.dumps(u))
         db("SET", "t:" + token, user, "EX", 2592000)
-    return jsonify(courses=courses, name=name, token=token, gid=found)
+    return jsonify(courses=courses, name=name, token=token, gid=found, user=user)
+
+@app.post("/plan")
+def saved_plan():
+    if not URL:
+        return fail("The database is not set up yet.", 503)
+    d = request.get_json()
+    user = db("GET", "t:" + str(d.get("token")))
+    if not user:
+        return fail("Please log in again.", 401)
+    stored = json.loads(db("GET", "plan:" + user) or '{"rev": 0, "plan": null}')
+    if d.get("plan") is None or d.get("rev") != stored["rev"]:
+        return jsonify(stored)  # load, or this device is out of date
+    rev = stored["rev"] + 1
+    db("SET", "plan:" + user, json.dumps({"rev": rev, "plan": d["plan"]}))
+    return jsonify(rev=rev)
+
 
 @app.post("/api/<action>")
 def api(action):

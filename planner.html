@@ -55,7 +55,22 @@ function relevant(all){
 const type=t=>TYPES.find(x=>x[0].test(t));
 const mins=i=>i.min||type(i.t)[1];
 const items=()=>S.subs.flatMap(s=>s.items);
-const save=()=>{try{localStorage.setItem('planner',JSON.stringify(S))}catch(e){}};
+const store=()=>{try{localStorage.setItem('planner',JSON.stringify(S))}catch(e){}};
+const SHARED=['hours','start','subs','ticks','courses','nick','planned','rules'];
+const snapshot=()=>Object.fromEntries(SHARED.map(k=>[k,S[k]]));
+let timer;
+const save=()=>{store();clearTimeout(timer);if(S.token&&JSON.stringify(snapshot())!==S.sent)timer=setTimeout(()=>cloud(true),600)};
+let queue=Promise.resolve();
+const cloud=push=>queue=queue.then(async()=>{ // one request at a time
+  if(!S.token)return;
+  const plan=snapshot(),text=JSON.stringify(plan);
+  try{
+    const d=await post('/plan',{token:S.token,rev:S.rev||0,plan:push?plan:null});
+    if(d.plan&&d.rev!==(S.rev||0)){Object.assign(S,d.plan);S.rev=d.rev;S.sent=JSON.stringify(snapshot());store();draw()}
+    else if(push&&!d.plan){S.rev=d.rev;S.sent=text;store()}
+    else if(!d.plan){S.rev=0;save()}
+  }catch(e){}
+});
 function plan(){
   const now=at(0),cap=Math.min(7,S.hours)*60;S.planned=now;
   S.subs.sort((a,b)=>a.date.localeCompare(b.date));
@@ -117,13 +132,11 @@ const views={
     const clock=v=>String(Math.floor(v/60)%24).padStart(2,'0')+':'+String(v%60).padStart(2,'0');
     S.subs.forEach((s,si)=>{const mine=s.items.map((i,ii)=>[i,ii]).filter(x=>x[0].day===sel);
       mine.forEach(([i,ii])=>{today+=`<small>${clock(t)}–${clock(t+mins(i))}</small>`+task(s,si,i,ii);t+=mins(i)+10})});
-    const extra=list(i=>!i.done&&!i.day);
     const dates=(S.courses||[]).filter(c=>!S.subs.some(s=>s.name===c.name));
     return `${dates.length?`<section><h2>When are your finals?</h2>${dates.map(c=>`<label>${esc(c.name)}<input type="date" min="${at(0)}" data-course="${esc(c.name)}"></label>`).join('')}</section>`:''}
     <section><button data-act="prev">Previous</button> <b>${first.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</b> <button data-act="next">Next</button><div id="cal">${cal}</div></section>
     <section><div><button data-act="back">‹ Previous day</button> <button data-act="today">Today</button> <button data-act="fwd">Next day ›</button></div><h2>${sel===at(0)?'Today':new Date(sel+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</h2><label>Start studying at<input type="time" data-set="start" value="${S.start||'10:00'}"></label><label>Hours per day (max 7)<input type="number" min="1" max="7" data-set="hours" value="${S.hours}"></label>${(sel===at(0)?today:today.replace(/type="checkbox"/g,'type="checkbox" disabled'))||'<p>Nothing scheduled.</p>'}</section>
-    ${extra?`<section><h2>If you have time</h2><p>These did not fit in your daily hours, so they are lower priority.</p>${extra}</section>`:''}
-    <section><h2>Subjects</h2>${S.subs.map((s,si)=>`<p>${esc(s.name)}: final ${s.date} <button data-act="remove" data-n="${si}">Remove</button></p>`).join('')}</section>`;
+    <section><h2>Subjects</h2>${S.subs.map((s,si)=>`<p>${esc(s.name)}: final ${s.date}${s.items.some(i=>!i.done&&!i.day)?`, ${s.items.filter(i=>!i.done&&!i.day).length} items don’t fit in your hours`:''} <button data-act="remove" data-n="${si}">Remove</button></p>`).join('')}</section>`;
   },
   board(){
     return `<section><h2>Streak leaderboard</h2><label>Public nickname (leave empty to stay hidden)<input data-set="nick" maxlength="24" value="${esc(S.nick||'')}"></label><ol>${(social?.board||[]).map(x=>`<li>${esc(x.name)}: ${x.streak} days</li>`).join('')}</ol></section>`;
@@ -151,9 +164,12 @@ main.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target.elements,status=q('#status');status.textContent='Reading CMS...';
   try{
     const d=await post('/import',{user:f.user.value,password:f.password.value});
-    Object.assign(S,{token:d.token,name:d.name,gid:d.gid,courses:d.courses});
-    d.courses.forEach(c=>{const s=S.subs.find(x=>x.name===c.name);if(s)c.items.forEach(t=>{if(!s.items.some(i=>i.t===t))s.items.push({t,done:false})})});
-    S.planned='';msg='';save();history.replaceState(null,'','#home');route();
+    if(S.user&&S.user!==d.user){S.subs=[];S.ticks=[];S.nick='';S.planned='';S.hours=7;delete S.start}
+    Object.assign(S,{token:d.token,name:d.name,gid:d.gid,user:d.user,rev:0,sent:''});
+    clearTimeout(timer);await cloud(false);clearTimeout(timer);
+    S.courses=d.courses;
+    d.courses.forEach(c=>{const s=S.subs.find(x=>x.name===c.name);if(s)relevant(c.items.map(t=>({t,done:false}))).forEach(n=>{if(!s.items.some(i=>i.t===n.t)){s.items.push(n);S.planned=''}})});
+    msg='';save();history.replaceState(null,'','#home');route();
   }catch(err){status.textContent=err.message}
 });
 main.addEventListener('change',e=>{
@@ -192,5 +208,7 @@ device.addEventListener?.('change',draw);
 function enter(){main.classList.remove('enter');void main.offsetWidth;main.classList.add('enter');
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash===(location.hash||'#home')));
   setTimeout(()=>main.classList.remove('enter'),800)}
-onhashchange=()=>{route();enter()};route();enter();
+onhashchange=()=>{route();enter()};
+(async()=>{if(S.token)await cloud(false);route();enter()})();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.token)cloud(false)});
 </script></body></html>
