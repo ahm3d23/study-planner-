@@ -25,9 +25,20 @@ button{cursor:pointer;transition:transform .15s,background .2s}button:hover{back
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 .cell{cursor:pointer;transition:transform .15s}.cell:hover{transform:translateY(-2px)}.sel{background:var(--line)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Germany flag palette */
+:root{--bg:#fffdf7;--ink:#111;--line:#eadfbd;--mute:#5f5a4d;--red:#c40000;--gold:#ffce00;--head:#c40000}
+:root[data-theme=dark]{--bg:#000;--ink:#fff;--line:#2e2a1c;--mute:#b3ac98;--red:#e4211b;--head:#ffce00}
+h1,h2,h3{color:var(--head)}
+section{border-top:3px solid var(--red)}
+button{border-color:var(--gold)}button:hover{background:var(--gold);color:#000}
+#login button{background:var(--gold);color:#000;font-weight:700;width:100%}
+nav a.on,nav a:hover{background:var(--gold);color:#000}
+progress{accent-color:var(--gold)}input[type=checkbox]{accent-color:var(--red)}
+.cell b{color:var(--red)}.cell.now{border:2px solid var(--gold)}.cell.sel{background:var(--line)}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 </style></head><body>
 <header hidden><button id="menu" aria-label="Menu">☰</button><b>Finals planner</b><button id="theme"></button></header>
-<nav><a href="#home">Home</a><a href="#plan">My plan</a><a href="#board">Leaderboard</a><a href="#groups">Study groups</a></nav>
+<nav><a href="#home">Home</a><a href="#plan">My plan</a><a href="#board">Leaderboard</a><a href="#groups">Study groups</a><a href="#home" id="out">Log out</a></nav>
 <main></main>
 <script>
 let S={hours:7,subs:[]};try{S=Object.assign(S,JSON.parse(localStorage.getItem('planner')))}catch(e){}
@@ -165,7 +176,7 @@ main.addEventListener('submit',async e=>{
   try{
     const d=await post('/import',{user:f.user.value,password:f.password.value});
     if(S.user&&S.user!==d.user){S.subs=[];S.ticks=[];S.nick='';S.planned='';S.hours=7;delete S.start}
-    Object.assign(S,{token:d.token,name:d.name,gid:d.gid,user:d.user,rev:0,sent:''});
+    Object.assign(S,{token:d.token,name:d.name,gid:d.gid,user:d.user,rev:S.user===d.user?S.rev||0:0,sent:''});
     clearTimeout(timer);await cloud(false);clearTimeout(timer);
     S.courses=d.courses;
     d.courses.forEach(c=>{const s=S.subs.find(x=>x.name===c.name);if(s)relevant(c.items.map(t=>({t,done:false}))).forEach(n=>{if(!s.items.some(i=>i.t===n.t)){s.items.push(n);S.planned=''}})});
@@ -191,6 +202,10 @@ main.addEventListener('click',e=>{
   else if(act==='remove'){const [s]=S.subs.splice(n,1);S.courses=(S.courses||[]).filter(c=>c.name!==s.name);plan();draw()}
   else call(act,{group:g,who,name:q('#gname')?.value,gid:q('#fid')?.value});
 });
+q('#out').onclick=async e=>{e.preventDefault();q('nav').classList.remove('open');
+  clearTimeout(timer);await cloud(true); // save the latest progress first
+  const token=S.token;delete S.token;store();history.replaceState(null,'','#home');msg='';draw();
+  post('/api/logout',{token}).catch(()=>{})};
 q('#menu').onclick=e=>{e.stopPropagation();q('nav').classList.toggle('open')};
 document.addEventListener('click',e=>{if(!e.target.closest('nav'))q('nav').classList.remove('open')});
 q('#theme').onclick=e=>{

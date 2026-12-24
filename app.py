@@ -127,6 +127,9 @@ def api(action):
     user = db("GET", "t:" + str(d.get("token")))
     if not user:
         return fail("Please log in again.", 401)
+    if action == "logout":
+        db("DEL", "t:" + str(d.get("token")))
+        return jsonify(ok=True)
     u = load(user)
     if action == "sync":
         u.update(pct=max(0, min(100, int(d["pct"]))), streak=max(0, min(365, int(d["streak"]))),
