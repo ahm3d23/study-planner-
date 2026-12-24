@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Finals planner</title>
+<meta name="claude:search" content="A finals study planner. Add subjects with exam dates and content, get a daily study plan, and tick off tasks. Simple dashboard for phone and laptop.">
+<style>
+:root{--bg:#fff;--card:#fff;--ink:#000;--mute:#666;--line:#e3e3e3;--hi:#000;--go:#000;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#000;--card:#000;--ink:#fff;--mute:#999;--line:#2a2a2a;--hi:#fff;--go:#fff;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#000;--card:#000;--ink:#fff;--mute:#999;--line:#2a2a2a;--hi:#fff;--go:#fff;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:20px 16px}
+h1{font-size:2rem;margin:0 0 12px}h2{font-size:1.2rem;margin:0 0 8px}
+section,form{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+label{display:block;font-size:.9rem;color:var(--mute);margin-bottom:8px}
+input,textarea{display:block;width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 12px;align-items:end}
+button{font:inherit;border:1px solid var(--go);border-radius:6px;padding:9px 14px;background:none;color:var(--go);cursor:pointer}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px;align-items:start}
+#grid section{margin:0}
+.task{display:flex;gap:10px;align-items:center;padding:7px 0;color:var(--ink);font-size:1rem;margin:0}
+.task input{width:20px;height:20px;flex:none}
+.task:has(:checked) span{text-decoration:line-through;color:var(--mute)}
+#today{border:1px solid var(--hi)}
+progress{width:100%;accent-color:var(--go)}
+.day{font-weight:700;margin-top:10px}
+small{color:var(--mute)}
+.list{max-height:320px;overflow:auto}
+</style></head><body><main>
+<h1>Finals planner</h1>
+<section id="today"></section>
+<div id="grid"></div>
+<p></p>
+<form id="imp">
+<h2>Import from CMS</h2>
+<label>Choose the cms.json file made by the import script<input type="file" id="file" accept=".json"></label>
+<div id="dates"></div>
+</form>
+<form id="add">
+<h2>Add a subject</h2>
+<div class="row">
+<label>Subject<input name="name" required></label>
+<label>Final exam date<input name="date" type="date" required></label>
+<label>Lectures<input name="lec" type="number" min="0" value="12"></label>
+<label>Tutorials<input name="tut" type="number" min="0" value="10"></label>
+</div>
+<label>Or paste the content list from CMS, one item per line (replaces the counts)<textarea name="list" rows="3"></textarea></label>
+<button>Add subject</button> <small id="msg" role="status"></small>
+</form>
+<form id="set"><div class="row">
+<label>Study hours per day<input name="hours" type="number" min="1" max="12" step="0.5"></label>
+<label>Minutes per item<input name="mins" type="number" min="10" max="240" step="5"></label>
+<button type="button" id="redo">Reschedule unfinished work</button>
+</div></form>
+</main>
+<script>
+let S={hours:4,mins:60,subs:[]};
+try{S=JSON.parse(localStorage.getItem('planner'))||S}catch(e){}
+const $=id=>document.getElementById(id);
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const at=n=>{const d=new Date();d.setDate(d.getDate()+n);return key(d)};
+const left=date=>Math.round((new Date(date+'T12:00')-new Date(at(0)+'T12:00'))/864e5);
+const nice=k=>new Date(k+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const esc=t=>t.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+function save(){try{localStorage.setItem('planner',JSON.stringify(S))}catch(e){}}
+function plan(){
+  S.subs.sort((a,b)=>a.date.localeCompare(b.date));
+  S.subs.forEach((s,si)=>{
+    const todo=s.items.filter(i=>!i.done);
+    let n=Math.max(1,left(s.date));
+    if(n>2)n--; // last day stays free for revision
+    const rate=todo.length/n,phase=si/S.subs.length;
+    let next=0;
+    for(let d=0;d<n;d++){
+      const upto=d===n-1?todo.length:Math.floor((d+1)*rate+phase);
+      while(next<upto)todo[next++].day=at(d);
+    }
+  });
+  save();draw();
+}
+const task=(s,si,i,ii,withName)=>`<label class="task"><input type="checkbox" data-s="${si}" data-i="${ii}" ${i.done?'checked':''}><span>${withName?esc(s.name)+': ':''}${esc(i.t)}</span></label>`;
+function draw(){
+  const per={};S.subs.forEach(s=>s.items.forEach(i=>{if(!i.done)per[i.day]=(per[i.day]||0)+1}));
+  const peak=Math.round(Math.max(0,...Object.values(per))*S.mins/6)/10;
+  const now=at(0);let t='',count=0;
+  S.subs.forEach((s,si)=>s.items.forEach((i,ii)=>{
+    if(i.day===now||(!i.done&&i.day<now)){t+=task(s,si,i,ii,true);if(!i.done)count++}
+  }));
+  const h=Math.round(count*S.mins/6)/10;
+  $('today').innerHTML='<h2>Today</h2>'+(peak>S.hours?`<p><b>This doesn’t fit in ${S.hours} hours a day. Your busiest day needs ${peak}.</b> Lower the minutes per item, add hours or remove less important items.</p>`:'')+(t?`<p>${h} hours left${''}</p>`+t:S.subs.length?'<p>Nothing scheduled today.</p>':'<p>Add your first subject below to get a plan.</p>');
+  $('grid').innerHTML=S.subs.map((s,si)=>{
+    const done=s.items.filter(i=>i.done).length,d=left(s.date);
+    let last='',list='';
+    s.items.forEach((i,ii)=>{
+      if(i.done)return;
+      if(i.day!==last){last=i.day;list+=`<div class="day">${nice(i.day)}</div>`}
+      list+=task(s,si,i,ii);
+    });
+    const fin=s.items.map((i,ii)=>i.done?task(s,si,i,ii):'').join('');
+    return `<section><h2>${esc(s.name)}</h2><small>Final ${nice(s.date)}, ${d>0?d+' days left':d?'passed':'today'}. ${done} of ${s.items.length} done.</small><progress value="${done}" max="${s.items.length}"></progress><div class="list">${list||'<p>All done. Time to revise.</p>'}${fin?'<div class="day">Finished</div>'+fin:''}</div><button data-del="${si}">Remove subject</button></section>`;
+  }).join('');
+}
+document.addEventListener('change',e=>{
+  const c=e.target.dataset;
+  if(c.s!==undefined){S.subs[c.s].items[c.i].done=e.target.checked;save();draw()}
+  else if(e.target.form===$('set')){S[e.target.name]=+e.target.value||S[e.target.name];plan()}
+});
+let armed=null;
+document.addEventListener('click',e=>{
+  const b=e.target,n=b.dataset.del;
+  if(n===undefined)return;
+  if(armed!==n){armed=n;b.textContent='Tap again to remove';return}
+  armed=null;S.subs.splice(n,1);plan();
+});
+$('add').onsubmit=e=>{
+  e.preventDefault();const f=e.target.elements;
+  let names=f.list.value.split('\n').map(x=>x.trim()).filter(Boolean);
+  if(!names.length){
+    for(let i=1;i<=+f.lec.value;i++)names.push('Lecture '+i);
+    for(let i=1;i<=+f.tut.value;i++)names.push('Tutorial '+i);
+  }
+  if(!names.length||left(f.date.value)<0){$('msg').textContent='Add some content and an exam date from today onward.';return}
+  S.subs.push({name:f.name.value,date:f.date.value,items:names.map(t=>({t,done:false}))});
+  e.target.reset();$('msg').textContent='Subject added.';plan();
+};
+$('redo').onclick=plan;
+let found=[];
+$('file').onchange=async e=>{
+  try{
+    found=JSON.parse(await e.target.files[0].text());
+    $('dates').innerHTML=found.map((c,i)=>`<label>When is the ${esc(c.name)} final? (${c.items.length} items)<input type="date" min="${at(0)}" data-n="${i}"></label>`).join('')+'<button>Make my plan</button> <small>Subjects without a date are skipped.</small>';
+  }catch(err){$('dates').textContent='That file could not be read. Run the script again and choose cms.json.'}
+};
+$('imp').onsubmit=e=>{
+  e.preventDefault();
+  e.target.querySelectorAll('[data-n]').forEach(d=>{
+    if(!d.value||left(d.value)<0)return;
+    const c=found[d.dataset.n],old=S.subs.find(s=>s.name===c.name);
+    const done=new Set(old?old.items.filter(i=>i.done).map(i=>i.t):[]);
+    S.subs=S.subs.filter(s=>s!==old);
+    S.subs.push({name:c.name,date:d.value,items:c.items.map(t=>({t,done:done.has(t),day:at(0)}))});
+  });
+  e.target.reset();$('dates').innerHTML='';plan();
+};
+$('set').elements.hours.value=S.hours;$('set').elements.mins.value=S.mins;
+draw();
+</script></body></html>
