@@ -133,9 +133,10 @@ def api(action):
     u = load(user)
     if action == "sync":
         u.update(pct=max(0, min(100, int(d["pct"]))), streak=max(0, min(365, int(d["streak"]))),
-                 day=str(date.today()), nick=str(d.get("nick", ""))[:24])
+                 day=str(date.today()))
         db("SET", "u:" + user, json.dumps(u))
-        db("SADD" if u["nick"] else "SREM", "public", user)
+        if u.get("gid"):
+            db("SADD", "public", user)
     elif action == "create":
         g = secrets.token_hex(6)
         db("SET", "g:" + g, str(d["name"])[:40] or "Study group")
@@ -167,7 +168,7 @@ def api(action):
     person = lambda x: {"who": x, "name": load(x).get("name"), "gid": load(x).get("gid", "")}
     friends = [person(x) for x in db("SMEMBERS", "f:" + user)]
     requests_in = [person(x) for x in db("SMEMBERS", "req:" + user)]
-    board = [{"name": m["nick"], "streak": m["streak"] if m.get("day", "") >= recent else 0}
-             for m in map(load, db("SMEMBERS", "public"))]
+    board = [{"name": m.get("gid"), "streak": m["streak"] if m.get("day", "") >= recent else 0}
+             for m in map(load, db("SMEMBERS", "public")) if m.get("gid")]
     board.sort(key=lambda x: -x["streak"])
     return jsonify(groups=groups, friends=friends, requests=requests_in, board=board[:50])
