@@ -1,199 +1,151 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Finals planner</title>
-<meta name="claude:search" content="A finals study planner. Add subjects with exam dates and content, get a daily study plan, and tick off tasks. Simple dashboard for phone and laptop.">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Finals planner</title>
 <style>
-:root{--bg:#fff;--card:#fff;--ink:#000;--mute:#666;--line:#e3e3e3;--hi:#000;--go:#000;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#000;--card:#000;--ink:#fff;--mute:#999;--line:#2a2a2a;--hi:#fff;--go:#fff;color-scheme:dark}}
-:root[data-theme=dark]{--bg:#000;--card:#000;--ink:#fff;--mute:#999;--line:#2a2a2a;--hi:#fff;--go:#fff;color-scheme:dark}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif}
-main{max-width:1000px;margin:auto;padding:20px 16px}
-h1{font-size:2rem;margin:0 0 12px}h2{font-size:1.2rem;margin:0 0 8px}
-section,form{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
-label{display:block;font-size:.9rem;color:var(--mute);margin-bottom:8px}
-input,textarea{display:block;width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:9px}
-.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 12px;align-items:end}
-button{font:inherit;border:1px solid var(--go);border-radius:6px;padding:9px 14px;background:none;color:var(--go);cursor:pointer}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px;align-items:start}
-#grid section{margin:0}
-.task{display:flex;gap:10px;align-items:center;padding:7px 0;color:var(--ink);font-size:1rem;margin:0}
-.task input{width:20px;height:20px;flex:none}
-.task:has(:checked) span{text-decoration:line-through;color:var(--mute)}
-#today{border:1px solid var(--hi)}
-progress{width:100%;accent-color:var(--go)}
-.day{font-weight:700;margin-top:10px}
-small{color:var(--mute)}
-.list{max-height:320px;overflow:auto}
-main{max-width:1600px}
-#cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-#cal .cell{border:1px solid var(--line);border-radius:6px;min-height:100px;padding:4px;display:flex;flex-direction:column;gap:2px;text-align:left;border-color:var(--line);color:var(--ink);overflow:hidden;font-size:.75rem}
-#cal .sel{border:2px solid var(--ink)}
-#cal span{overflow:hidden;overflow-wrap:anywhere}
-.bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-@media(max-width:600px){#cal .cell{min-height:62px;font-size:.6rem;padding:2px}}
-</style></head><body><main>
-<h1>Finals planner</h1>
-<div id="warn"></div>
-<section><div class="bar"><button id="prev">Previous</button><h2 id="month"></h2><button id="next">Next</button></div><div id="cal"></div></section>
-<section id="today"></section>
-<div id="grid"></div>
-<p></p>
-<form id="imp">
-<h2>Import from CMS</h2>
-<label>Choose the cms.json file made by the import script<input type="file" id="file" accept=".json"></label>
-<div id="dates"></div>
-</form>
-<form id="add">
-<h2>Add a subject</h2>
-<div class="row">
-<label>Subject<input name="name" required></label>
-<label>Final exam date<input name="date" type="date" required></label>
-<label>Lectures<input name="lec" type="number" min="0" value="12"></label>
-<label>Tutorials<input name="tut" type="number" min="0" value="10"></label>
-</div>
-<label>Or paste the content list from CMS, one item per line (replaces the counts)<textarea name="list" rows="3"></textarea></label>
-<button>Add subject</button> <small id="msg" role="status"></small>
-</form>
-<form id="set"><div class="row">
-<label>Study hours per day<input name="hours" type="number" min="1" max="7" step="0.5"></label>
-<label>Most minutes per item<input name="mins" type="number" min="10" max="240" step="5"></label>
-<button type="button" id="redo">Reschedule unfinished work</button>
-</div></form>
-</main>
+:root{--bg:#fff;--ink:#000;--line:#ddd;--mute:#666;color-scheme:light}
+:root[data-theme=dark]{--bg:#000;--ink:#fff;--line:#333;--mute:#999;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif}
+header,main{max-width:1400px;margin:auto;padding:12px 16px}header{display:flex;gap:12px;align-items:center}header b{flex:1}
+nav a{display:block;padding:10px 16px;color:var(--ink)}
+button,input,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+label{display:block;margin:8px 0;color:var(--mute)}label input,label textarea{display:block;width:100%}
+section{border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.task{display:flex;gap:8px;align-items:center;color:var(--ink)}.task input{width:20px;height:20px;flex:none}.task span{flex:1}.task .min{width:72px;flex:none}
+progress{width:100%;accent-color:var(--ink)}
+#cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.cell{border:1px solid var(--line);border-radius:6px;min-height:90px;padding:4px;font-size:.75rem;overflow-wrap:anywhere}.cell span,.cell b{display:block}.now{border:2px solid var(--ink)}
+@media(max-width:600px){.cell{font-size:.55rem;min-height:60px;padding:2px}}
+</style></head><body>
+<header hidden><button id="menu" aria-label="Menu">☰</button><b>Finals planner</b><button id="theme">Theme</button></header>
+<nav hidden><a href="#home">Home</a><a href="#plan">My plan</a><a href="#board">Leaderboard</a><a href="#groups">Study groups</a></nav>
+<main></main>
 <script>
-let S={hours:4,mins:60,subs:[]};
-try{S=JSON.parse(localStorage.getItem('planner'))||S}catch(e){}
-const $=id=>document.getElementById(id);
+let S={hours:7,subs:[]};try{S=Object.assign(S,JSON.parse(localStorage.getItem('planner')))}catch(e){}
+S.ticks=S.ticks||[];let social=null,msg='';
+const q=s=>document.querySelector(s),main=q('main');
 const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const at=n=>{const d=new Date();d.setDate(d.getDate()+n);return key(d)};
-const left=date=>Math.round((new Date(date+'T12:00')-new Date(at(0)+'T12:00'))/864e5);
-const nice=k=>new Date(k+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
-const esc=t=>t.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
-function save(){try{localStorage.setItem('planner',JSON.stringify(S))}catch(e){}}
+const left=k=>Math.round((new Date(k+'T12:00')-new Date(at(0)+'T12:00'))/864e5);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const clean=t=>t.replace(/^\s*\d+\s*[-.):]\s*/,'');
+const code=n=>(n.match(/[A-Z]{3,5}\s?\d{3,4}/)||[n])[0];
 const num=t=>+(clean(t).match(/\d+/)||[1e6])[0];
-const kind=t=>/lecture/i.test(t)?0:/tutorial|sheet|assignment/i.test(t)?1:2;
-let sel=at(0),view=new Date();view.setDate(1);
+// [pattern, estimated minutes, priority: 0 is most important]
+const TYPES=[[/midterm|final|past|exam/i,120,0],[/quiz/i,45,0],[/tutorial|sheet|exercise|worksheet|assignment/i,75,1],[/lab/i,60,2],[/lecture|chapter|slides/i,60,2],[/./,30,3]];
+const type=t=>TYPES.find(x=>x[0].test(t));
+const mins=i=>i.min||type(i.t)[1];
+const items=()=>S.subs.flatMap(s=>s.items);
+const save=()=>{try{localStorage.setItem('planner',JSON.stringify(S))}catch(e){}};
 function plan(){
-  const now=at(0);S.hours=Math.min(7,S.hours);S.planned=now;
+  const now=at(0),cap=Math.min(7,S.hours)*60;S.planned=now;
   S.subs.sort((a,b)=>a.date.localeCompare(b.date));
-  const q=S.subs.map(s=>{
-    s.items.sort((a,b)=>num(a.t)-num(b.t)||kind(a.t)-kind(b.t));
-    const todo=s.items.filter(i=>!i.done);todo.forEach(i=>i.day=null);
+  const Q=S.subs.map(s=>{
+    s.items.sort((a,b)=>num(a.t)-num(b.t));
+    s.items.forEach(i=>{if(!i.done){if(i.day&&i.day<now)i.carry=true;i.day=null}});
     const n=left(s.date);
-    return {s,todo,all:[...todo],end:n<0?0:n>2?n-1:Math.max(1,n)}; // day before the final stays free
+    return {s,end:n<0?0:n>2?n-1:Math.max(1,n),todo:s.items.filter(i=>!i.done)};
   });
-  const on={}; // subjects per day
-  S.subs.forEach(s=>s.items.forEach(i=>{if(i.done&&i.day===now)(on[now]=on[now]||new Set()).add(s)}));
-  const last=Math.max(0,...q.map(x=>x.end));
-  for(let d=0;d<last;d++){
-    const k=at(d),set=on[k]=on[k]||new Set();
-    const live=q.filter(x=>d<x.end&&x.todo.length);
-    const rate=x=>x.todo.length/(x.end-d);
-    live.sort((a,b)=>(b.end-d===1)-(a.end-d===1)||rate(b)-rate(a)||a.end-b.end);
-    for(const x of live){
-      if(!set.has(x.s)&&set.size>=3)continue;
-      set.add(x.s);
-      const c=x.end-d===1?x.todo.length:Math.ceil(rate(x)*Math.max(1,live.length/3));
-      x.todo.splice(0,c).forEach(i=>i.day=k);
+  let pool=[];
+  Q.forEach(x=>{ // too much work: move the least important items out
+    pool.push(...x.todo);
+    let total=pool.reduce((a,i)=>a+mins(i),0);
+    const low=[...pool].sort((a,b)=>type(b.t)[2]-type(a.t)[2]||num(b.t)-num(a.t));
+    while(total>cap*x.end*.95&&low.length){const i=low.shift();pool.splice(pool.indexOf(i),1);total-=mins(i)}
+  });
+  Q.forEach(x=>x.todo=x.todo.filter(i=>pool.includes(i)));
+  for(let d=0;d<Math.max(0,...Q.map(x=>x.end));d++){
+    const live=Q.filter(x=>d<x.end&&x.todo.length),work=x=>x.todo.reduce((a,i)=>a+mins(i),0);
+    let need=0,sum=0;[...live].sort((a,b)=>a.end-b.end).forEach(x=>{sum+=work(x);need=Math.max(need,sum/(x.end-d))});
+    const pick=live.sort((a,b)=>work(b)/(b.end-d)-work(a)/(a.end-d)).slice(0,3);
+    let used=S.subs.flatMap(s=>s.items).filter(i=>i.done&&i.day===at(d)).reduce((a,i)=>a+mins(i),0),added=true;
+    while(added&&used<need){added=false;
+      for(const x of pick){const i=x.todo[0];if(i&&used<need&&(used+mins(i)<=cap||!used)){x.todo.shift();i.day=at(d);used+=mins(i);added=true}}
     }
   }
-  q.forEach(x=>{ // anything still unplaced goes on the latest suitable day
-    if(!x.todo.length||!x.end)return;
-    let k=at(x.end-1);
-    for(let d=x.end-1;d>=0;d--){const set=on[at(d)];if(set.has(x.s)||set.size<3){k=at(d);set.add(x.s);break}}
-    x.todo.forEach(i=>i.day=k);
-  });
-  save();draw();
+  save();
 }
-const clock=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
-const range=(a,b)=>clock(Math.round(a))+'–'+clock(Math.round(b));
-const code=n=>(n.match(/[A-Z]{3,5}\s?\d{3,4}/)||[n])[0];
-function dayPlan(k){ // the day's time is split equally between its subjects
-  const list=S.subs.map((s,si)=>({s,si,items:s.items.map((i,ii)=>[i,ii]).filter(x=>x[0].day===k)})).filter(x=>x.items.length);
-  const count=list.reduce((n,x)=>n+x.items.length,0);
-  return {list,share:list.length?Math.min(S.hours*60,count*S.mins)/list.length:0};
+function streak(){let n=0,d=S.ticks.includes(at(0))?0:-1;while(S.ticks.includes(at(d))){n++;d--}return n}
+const pct=()=>items().length?Math.round(100*items().filter(i=>i.done).length/items().length):0;
+async function post(url,body){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json().catch(()=>({error:'Server error.'}));
+  if(!r.ok){if(r.status===401&&url!=='/import'){delete S.token;save()}throw Error(d.error)}
+  return d;
 }
+async function call(action,extra){
+  try{social=await post('/api/'+action,{token:S.token,pct:pct(),streak:streak(),nick:S.nick||'',...extra});msg=action==='friend'?'Friend request sent.':''}
+  catch(e){msg=e.message}
+  draw();
+}
+const task=(s,si,i,ii)=>`<label class="task"><input type="checkbox" data-s="${si}" data-i="${ii}" ${i.done?'checked':''}><span>${esc(code(s.name))}: ${esc(clean(i.t))}${i.carry&&!i.done?' <b>(carried over)</b>':''}</span><input class="min" type="number" min="10" max="300" data-min="${si}.${ii}" value="${mins(i)}" aria-label="Minutes"> min</label>`;
+const list=f=>S.subs.flatMap((s,si)=>s.items.map((i,ii)=>f(i)?task(s,si,i,ii):'')).join('');
+const bar=(label,v)=>`<label>${esc(label)} ${v}%<progress value="${v}" max="100"></progress></label>`;
+const views={
+  home(){
+    const today=S.subs.filter(s=>s.items.some(i=>i.day===at(0)));
+    return `<section><h1>Hi ${esc(S.name)}</h1><p>ID: ${esc(S.gid||'not found')}</p><p>Streak: ${streak()} days</p>${bar('Overall progress',pct())}</section>
+    <section><h2>Today</h2>${today.map(s=>`<p>${esc(s.name)}</p>`).join('')||'<p>Nothing scheduled. Set your exam dates in My plan.</p>'}<a href="#plan" style="color:inherit">Open my plan</a></section>
+    <button data-act="logout">Sync courses again</button>`;
+  },
+  plan(){
+    const now=new Date(),y=now.getFullYear(),m=now.getMonth()+(S.shift||0),first=new Date(y,m,1);
+    let cal='SMTWTFS'.split('').map(d=>`<small>${d}</small>`).join('')+'<i></i>'.repeat(first.getDay());
+    for(let n=1;n<=new Date(y,m+1,0).getDate();n++){const k=key(new Date(y,m,n));
+      cal+=`<div class="cell${k===at(0)?' now':''}">${n}${S.subs.map(s=>(s.date===k?`<b>Final ${esc(code(s.name))}</b>`:'')+(s.items.some(i=>i.day===k)?`<span>${esc(code(s.name))}</span>`:'')).join('')}</div>`}
+    let t=(S.start||'10:00').split(':').reduce((h,x)=>h*60+ +x,0),today='';
+    const clock=v=>String(Math.floor(v/60)%24).padStart(2,'0')+':'+String(v%60).padStart(2,'0');
+    S.subs.forEach((s,si)=>{const mine=s.items.map((i,ii)=>[i,ii]).filter(x=>x[0].day===at(0));
+      mine.forEach(([i,ii])=>{today+=`<small>${clock(t)}–${clock(t+mins(i))}</small>`+task(s,si,i,ii);t+=mins(i)+10})});
+    const extra=list(i=>!i.done&&!i.day);
+    const dates=(S.courses||[]).filter(c=>!S.subs.some(s=>s.name===c.name));
+    return `${dates.length?`<section><h2>When are your finals?</h2>${dates.map(c=>`<label>${esc(c.name)}<input type="date" min="${at(0)}" data-course="${esc(c.name)}"></label>`).join('')}</section>`:''}
+    <section><button data-act="prev">Previous</button> <b>${first.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</b> <button data-act="next">Next</button><div id="cal">${cal}</div></section>
+    <section><h2>Today</h2><label>Start studying at<input type="time" data-set="start" value="${S.start||'10:00'}"></label><label>Hours per day (max 7)<input type="number" min="1" max="7" data-set="hours" value="${S.hours}"></label>${today||'<p>Nothing scheduled today.</p>'}</section>
+    ${extra?`<section><h2>If you have time</h2><p>These did not fit in your daily hours, so they are lower priority.</p>${extra}</section>`:''}
+    <section><h2>Subjects</h2>${S.subs.map((s,si)=>`<p>${esc(s.name)}: final ${s.date} <button data-act="remove" data-n="${si}">Remove</button></p>`).join('')}</section>`;
+  },
+  board(){
+    return `<section><h2>Streak leaderboard</h2><label>Public nickname (leave empty to stay hidden)<input data-set="nick" maxlength="24" value="${esc(S.nick||'')}"></label><ol>${(social?.board||[]).map(x=>`<li>${esc(x.name)}: ${x.streak} days</li>`).join('')}</ol></section>`;
+  },
+  groups(){
+    const F=social?.friends||[];
+    return `<section><h2>Friends</h2><p>Your ID: <b>${esc(S.gid||'not found')}</b></p><label>Friend's GUC ID<input id="fid" placeholder="49-12345"></label><button data-act="friend">Send friend request</button>${F.map(f=>`<p>${esc(f.name)} (${esc(f.gid)})</p>`).join('')}</section>
+    ${(social?.requests||[]).map(r=>`<section>Friend request from ${esc(r.name)} (${esc(r.gid)}) <button data-act="accept" data-who="${esc(r.who)}">Accept</button> <button data-act="decline" data-who="${esc(r.who)}">Decline</button></section>`).join('')}
+    <section><h2>Study groups</h2><label>Group name<input id="gname" maxlength="40"></label><button data-act="create">Create a new group</button></section>
+    ${(social?.groups||[]).map(g=>`<section><h3>${esc(g.name)}</h3>${g.members.map(x=>bar(x.name,x.pct)).join('')}<p>${F.map(f=>`<button data-act="add" data-g="${g.id}" data-who="${esc(f.who)}">Add ${esc(f.name)}</button> `).join('')}</p><button data-act="leave" data-g="${g.id}">Leave</button></section>`).join('')}`;
+  }
+};
 function draw(){
-  const now=at(0);
-  $('warn').innerHTML='';
-  $('month').textContent=view.toLocaleDateString('en-GB',{month:'long',year:'numeric'});
-  let h=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<small>${d}</small>`).join('')+'<i></i>'.repeat(view.getDay());
-  const days=new Date(view.getFullYear(),view.getMonth()+1,0).getDate();
-  for(let n=1;n<=days;n++){
-    const k=key(new Date(view.getFullYear(),view.getMonth(),n));
-    const tags=S.subs.map(s=>(s.date===k?`<b>Final ${esc(code(s.name))}</b>`:'')+(s.items.some(i=>i.day===k)?`<span>${esc(code(s.name))}</span>`:'')).join('');
-    h+=`<div class="cell${k===now?' sel':''}">${n}${tags}</div>`;
-  }
-  $('cal').innerHTML=h;
-  const {list,share}=dayPlan(now),set=S.startOn===now;
-  let t=`<h2>Today</h2><label>When are you going to start studying today?<input type="time" id="go" value="${set?S.start:''}"></label>`;
-  if(!list.length)t+='<p>Nothing scheduled today.</p>';
-  else if(!set)t+='<p>Enter a time to see your schedule.</p>';
-  else{
-    const [hh,mm]=S.start.split(':').map(Number);let at0=hh*60+mm,short=1e3;
-    list.forEach(x=>{
-      const each=share/x.items.length;short=Math.min(short,each);
-      t+=`<div class="day">${range(at0,at0+share)} ${esc(code(x.s.name))}</div>`;
-      x.items.forEach(([i,ii],n)=>t+=`<label class="task"><input type="checkbox" data-s="${x.si}" data-i="${ii}" ${i.done?'checked':''}><span>${range(at0+n*each,at0+(n+1)*each)} ${esc(clean(i.t))}</span></label>`);
-      at0+=share+10;
-    });
-    if(short<20)t+=`<p><small>Today is packed: about ${Math.max(1,Math.round(short))} minutes per item.</small></p>`;
-  }
-  $('today').innerHTML=t;
-  $('grid').innerHTML=S.subs.map((s,si)=>{
-    const done=s.items.filter(i=>i.done).length;
-    return `<section><h2>${esc(s.name)}</h2><small>Final ${nice(s.date)}. ${done} of ${s.items.length} done.</small><progress value="${done}" max="${s.items.length}"></progress><button data-del="${si}">Remove subject</button></section>`;
-  }).join('');
+  document.documentElement.dataset.theme=S.theme||'light';
+  q('header').hidden=!S.token;
+  if(!S.token){q('nav').hidden=true;main.innerHTML=`<form id="login" method="post" style="max-width:360px;margin:8vh auto"><h1>Log in</h1><label>GUC username<input name="user" required></label><label>Password<input name="password" type="password" required></label><label>GUC ID (for study groups)<input name="gid" placeholder="49-12345"></label><p><small>Your password is sent to this site's server to read CMS and is not saved. Not affiliated with GUC.</small></p><button>Log in</button> <small id="status">${esc(msg)}</small></form>`;return}
+  const v=views[location.hash.slice(1)]||views.home;
+  main.innerHTML=(msg?`<p>${esc(msg)}</p>`:'')+v();
 }
-$('today').addEventListener('change',e=>{if(e.target.id==='go'&&e.target.value){S.start=e.target.value;S.startOn=at(0);save();draw()}});
-$('prev').onclick=()=>{view.setMonth(view.getMonth()-1);draw()};
-$('next').onclick=()=>{view.setMonth(view.getMonth()+1);draw()};
-document.addEventListener('change',e=>{
-  const c=e.target.dataset;
-  if(c.s!==undefined){S.subs[c.s].items[c.i].done=e.target.checked;save();draw()}
-  else if(e.target.form===$('set')){S[e.target.name]=e.target.name==='start'?e.target.value||S.start:+e.target.value||S[e.target.name];plan()}
-});
-let armed=null;
-document.addEventListener('click',e=>{
-  const b=e.target,n=b.dataset.del;
-  if(n===undefined)return;
-  if(armed!==n){armed=n;b.textContent='Tap again to remove';return}
-  armed=null;S.subs.splice(n,1);plan();
-});
-$('add').onsubmit=e=>{
-  e.preventDefault();const f=e.target.elements;
-  let names=f.list.value.split('\n').map(x=>x.trim()).filter(Boolean);
-  if(!names.length){
-    for(let i=1;i<=+f.lec.value;i++)names.push('Lecture '+i);
-    for(let i=1;i<=+f.tut.value;i++)names.push('Tutorial '+i);
-  }
-  if(!names.length||left(f.date.value)<0){$('msg').textContent='Add some content and an exam date from today onward.';return}
-  S.subs.push({name:f.name.value,date:f.date.value,items:names.map(t=>({t,done:false}))});
-  e.target.reset();$('msg').textContent='Subject added.';plan();
-};
-$('redo').onclick=plan;
-if(S.v!==3){if(!S.v)S.hours=7;S.v=3;S.planned=''}
-let found=[];
-$('file').onchange=async e=>{
+function route(){msg='';q('nav').hidden=true;if(S.token&&S.planned!==at(0))plan();draw();if(S.token&&/board|groups/.test(location.hash))call('sync')}
+main.addEventListener('submit',async e=>{
+  e.preventDefault();const f=e.target.elements,status=q('#status');status.textContent='Reading CMS...';
   try{
-    found=JSON.parse(await e.target.files[0].text());
-    $('dates').innerHTML=found.map((c,i)=>`<label>When is the ${esc(c.name)} final? (${c.items.length} items)<input type="date" min="${at(0)}" data-n="${i}" value="${(S.subs.find(s=>s.name===c.name)||{}).date||''}"></label>`).join('')+'<button>Make my plan</button> <small>Subjects without a date are skipped.</small>';
-  }catch(err){$('dates').textContent='That file could not be read. Run the script again and choose cms.json.'}
-};
-$('imp').onsubmit=e=>{
-  e.preventDefault();
-  e.target.querySelectorAll('[data-n]').forEach(d=>{
-    if(!d.value||left(d.value)<0)return;
-    const c=found[d.dataset.n],old=S.subs.find(s=>s.name===c.name);
-    const done=new Set(old?old.items.filter(i=>i.done).map(i=>i.t):[]);
-    S.subs=S.subs.filter(s=>s!==old);
-    S.subs.push({name:c.name,date:d.value,items:c.items.map(t=>({t,done:done.has(t),day:at(0)}))});
-  });
-  e.target.reset();$('dates').innerHTML='';plan();
-};
-$('set').elements.hours.value=S.hours;$('set').elements.mins.value=S.mins;
-S.planned===at(0)?draw():plan();
+    const d=await post('/import',{user:f.user.value,password:f.password.value,gid:f.gid.value});
+    Object.assign(S,{token:d.token,name:d.name,gid:d.gid,courses:d.courses});
+    d.courses.forEach(c=>{const s=S.subs.find(x=>x.name===c.name);if(s)c.items.forEach(t=>{if(!s.items.some(i=>i.t===t))s.items.push({t,done:false})})});
+    S.planned='';msg='';save();location.hash=d.courses.every(c=>S.subs.some(s=>s.name===c.name))?'home':'plan';route();
+  }catch(err){status.textContent=err.message}
+});
+main.addEventListener('change',e=>{
+  const t=e.target,d=t.dataset;
+  if(d.s!==undefined){const i=S.subs[d.s].items[d.i];i.done=t.checked;if(t.checked){i.day=at(0);if(!S.ticks.includes(at(0)))S.ticks.push(at(0))}save();draw();call('sync');return}
+  if(d.min){const [a,b]=d.min.split('.');S.subs[a].items[b].min=Math.max(10,+t.value||30);plan()}
+  else if(d.course&&t.value){const c=S.courses.find(c=>c.name===d.course);S.subs.push({name:c.name,date:t.value,items:c.items.map(x=>({t:x,done:false}))});plan()}
+  else if(d.set){S[d.set]=d.set==='hours'?Math.min(7,Math.max(1,+t.value||7)):t.value.trim();save();if(d.set==='nick'){call('sync');return}plan()}
+  else return;
+  draw();
+});
+main.addEventListener('click',e=>{
+  const {act,g,n,who}=e.target.dataset;if(!act)return;
+  if(act==='logout'){delete S.token;save();draw()}
+  else if(act==='prev'||act==='next'){S.shift=(S.shift||0)+(act==='next'?1:-1);draw()}
+  else if(act==='remove'){const [s]=S.subs.splice(n,1);S.courses=(S.courses||[]).filter(c=>c.name!==s.name);plan();draw()}
+  else call(act,{group:g,who,name:q('#gname')?.value,gid:q('#fid')?.value});
+});
+q('#menu').onclick=()=>q('nav').hidden=!q('nav').hidden;
+q('#theme').onclick=()=>{S.theme=S.theme==='dark'?'light':'dark';save();draw()};
+onhashchange=route;route();
 </script></body></html>
