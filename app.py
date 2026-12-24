@@ -34,6 +34,21 @@ def headers(r):
     r.headers.update({"Cache-Control": "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"})
     return r
 
+def portal_ids(s):
+    """Read the GUC ID from the student portal. Logs counts only, never personal data."""
+    try:
+        r = s.get("https://apps.guc.edu.eg/student_ext/index.aspx", timeout=30)
+        r.raise_for_status()
+    except requests.RequestException as e:
+        print("portal failed:", getattr(e.response, "status_code", type(e).__name__))
+        return set()
+    soup = BeautifulSoup(r.text, "html.parser")
+    text = " ".join([soup.get_text(" ")] + [str(i.get("value", "")) for i in soup.select("input[type=text]")])
+    ids = set(re.findall(r"(?<![\d-])\d{2}-\d{4,5}(?![\d-])", text))
+    print("portal status", r.status_code, "possible IDs:", len(ids))
+    return ids
+
+
 @app.post("/import")
 def import_courses():
     d = request.get_json()
@@ -74,6 +89,8 @@ def import_courses():
         return fail("Wrong username or password." if wrong else "Could not reach CMS.", 502)
     name = " ".join(w.capitalize() for w in user.split("."))
     token = secrets.token_urlsafe(32)
+    if len(ids) != 1:
+        ids = portal_ids(s)
     found = ids.pop() if len(ids) == 1 else ""
     if URL:
         u = load(user)
