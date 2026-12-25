@@ -50,6 +50,7 @@ select{font:inherit;width:100%;padding:8px;color:var(--ink);background:var(--bg)
 .topic{color:#8a6400}:root[data-theme=dark] .topic{color:#ff5a52}
 .task:has(:checked) span,.topic.off b{text-decoration:line-through;opacity:.45}
 .task span{transition:opacity .25s}
+.code{color:var(--head)}
 </style></head><body>
 <header hidden><button id="menu" aria-label="Menu">☰</button><b>Finals planner</b><button id="theme"></button></header>
 <nav><a href="#home">Home</a><a href="#plan">My plan</a><a href="#board">Leaderboard</a><a href="#groups">Study groups</a><a href="#home" id="out">Log out</a></nav>
@@ -221,7 +222,17 @@ async function call(action,extra){
   draw();
 }
 const KIND=['Lecture','Exercises','Worksheet','Homework','Assignment','','','','Material'];
-const task=(s,si,i,ii)=>`<label class="task"><input type="checkbox" data-s="${si}" data-i="${ii}" ${i.done?'checked':''}><span>${esc((rank(i)===0&&!topics(s).some(g=>g.items.includes(i))?bare(i.t):KIND[rank(i)])||bare(i.t)||clean(i.t))}${i.carry&&!i.done?' <b>(carried over)</b>':''}</span><input class="min" type="number" min="10" max="300" data-min="${si}.${ii}" value="${mins(i)}" aria-label="Minutes"> min</label>`;
+const TYPENAME=['lecture slides','exercise','worksheet','homework','assignment','quiz','midterm sample','final sample','material'];
+function describe(s,i){
+  const r=rank(i),title=bare(i.t)||clean(i.t);
+  const topic=r>=5&&r<=7?title:topics(s)[i.pos]?.name||title;
+  let type=/vod|video|recording/i.test(i.t)?'VoD':/summary|revision/i.test(i.t)?'summary':TYPENAME[r];
+  // tell apart two files of the same type on one topic
+  const twins=s.items.some(o=>o!==i&&!o.dup&&o.pos===i.pos&&rank(o)===r);
+  if(twins&&(r<5||r>7)&&title!==topic)type+=': '+title;
+  return {topic,type};
+}
+const task=(s,si,i,ii)=>{const d=describe(s,i);return `<label class="task"><input type="checkbox" data-s="${si}" data-i="${ii}" ${i.done?'checked':''}><span><b class="code">${esc(code(s.name))}</b>, <b class="topic">${esc(d.topic)}</b> (${esc(d.type)})${i.carry&&!i.done?' <b>(carried over)</b>':''}</span><input class="min" type="number" min="10" max="300" data-min="${si}.${ii}" value="${mins(i)}" aria-label="Minutes"> min</label>`};
 const list=f=>S.subs.flatMap((s,si)=>s.items.map((i,ii)=>f(i)?task(s,si,i,ii):'')).join('');
 const bar=(label,v)=>`<label>${esc(label)} ${v}%<progress value="${v}" max="100"></progress></label>`;
 const views={
@@ -238,13 +249,8 @@ const views={
       cal+=`<div class="cell${k===at(0)?' now':''}${k===sel?' sel':''}" data-day="${k}">${n}${S.subs.map(s=>(s.date===k?`<b>Final ${esc(code(s.name))}</b>`:'')+(s.items.some(i=>i.day===k)?`<span>${esc(code(s.name))}</span>`:'')).join('')}</div>`}
     let t=(S.start||'10:00').split(':').reduce((h,x)=>h*60+ +x,0),today='';
     const clock=time12;
-    S.subs.forEach((s,si)=>{const mine=s.items.map((i,ii)=>[i,ii]).filter(x=>x[0].day===sel&&!x[0].dup);
-      if(!mine.length)return;
-      const T=topics(s);let last=null;today+=`<h3>${esc(s.name)}</h3>`;
-      mine.forEach(([i,ii])=>{
-        const name=rank(i)===7?'Past finals':T[i.pos]?.name||'Other material';
-        if(name!==last){last=name;today+=`<p class="topic${mine.every(([o])=>o.pos!==i.pos||o.done)?' off':''}"><b>${esc(name)}</b>${s.items.some(o=>!o.dup&&o.pos===i.pos&&o.day&&o.day<sel)?' (continued)':''}</p>`}
-        today+=`<small>${clock(t)}–${clock(t+mins(i))}</small>`+task(s,si,i,ii);t+=mins(i)+10})});
+    S.subs.forEach((s,si)=>{s.items.forEach((i,ii)=>{if(i.day!==sel||i.dup)return;
+      today+=`<small>${clock(t)}–${clock(t+mins(i))}</small>`+task(s,si,i,ii);t+=mins(i)+10})});
     const dates=(S.courses||[]).filter(c=>!S.subs.some(s=>s.name===c.name));
     return `${dates.length?`<section><h2>When are your finals?</h2>${dates.map(c=>`<label>${esc(c.name)}<input type="date" min="${at(0)}" data-course="${esc(c.name)}"></label>`).join('')}</section>`:''}
     ${S.started?'<button data-act="start">Update covered topics</button><p></p>':`<section><h2>Ready to start?</h2><p>${S.subs.length?'Your plan counts from the day you press the button.':'Add your final dates first.'}</p><button data-act="start" ${S.subs.length?'':'disabled'}>Create plan</button></section>`}
