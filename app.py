@@ -94,7 +94,7 @@ def import_courses():
     except requests.RequestException as e:
         wrong = getattr(e.response, "status_code", None) == 401
         return fail("Wrong username or password." if wrong else "Could not reach CMS.", 502)
-    scan(courses, links, (user + "@student.guc.edu.eg", d["password"]), BASE)
+    scan(courses, links, (user + "@student.guc.edu.eg", d["password"]), BASE, db if URL else None)
     name = " ".join(w.capitalize() for w in user.split("."))
     token = secrets.token_urlsafe(32)
     if len(ids) != 1:
