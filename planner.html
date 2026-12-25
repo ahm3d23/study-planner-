@@ -47,6 +47,9 @@ dialog[open]{animation:up .25s ease}dialog::backdrop{background:#0008;backdrop-f
 .wheel::-webkit-scrollbar{display:none}.wheel div{height:40px;line-height:40px;text-align:center;font-size:1.6rem;font-variant-numeric:tabular-nums;scroll-snap-align:center;cursor:pointer}
 select{font:inherit;width:100%;padding:8px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px}
 #done{width:min(94vw,480px);max-height:85vh;overflow:auto}
+.topic{color:#8a6400}:root[data-theme=dark] .topic{color:#ff5a52}
+.task:has(:checked) span,.topic.off b{text-decoration:line-through;opacity:.45}
+.task span{transition:opacity .25s}
 </style></head><body>
 <header hidden><button id="menu" aria-label="Menu">☰</button><b>Finals planner</b><button id="theme"></button></header>
 <nav><a href="#home">Home</a><a href="#plan">My plan</a><a href="#board">Leaderboard</a><a href="#groups">Study groups</a><a href="#home" id="out">Log out</a></nav>
@@ -95,6 +98,7 @@ function topics(s){
       const same=out.find(o=>o.name.toLowerCase()===g.name.toLowerCase());
       if(same){same.items.push(...g.items);same.ns.push(g.n)}else out.push(g);
     });
+    out.forEach(g=>{if(!/^Lecture \d+$/.test(g.name))g.name=`Lecture ${g.n}: ${g.name}`});
     return out;
   }
   const cms=course(s).items||[];
@@ -163,6 +167,10 @@ function plan(){
     T.forEach(g=>g.items.slice(1).forEach(i=>{i.dup=true;i.done=g.items[0].done;i.day=null}));
     const at_=new Map(s.items.map(i=>[i,position(s,i,T)]));
     s.items.forEach(i=>i.pos=at_.get(i));
+    s.items.forEach(i=>{const g=T[i.pos];
+      if(rank(i)!==0||!g?.items.length||T.some(t=>t.items.includes(i))||/summary|revision/i.test(i.t))return;
+      if((g.ns||[]).includes(lecNo(i.t))||/^(plus|lectures?)?$/i.test(bare(i.t).replace(PREFIX,''))){i.dup=true;i.day=null;i.done=g.items[0].done}
+    });
     s.items.sort((a,b)=>at_.get(a)-at_.get(b)||rank(a)-rank(b)||num(a.t)-num(b.t));
     s.items.forEach(i=>{if(!i.done&&i.day&&i.day<now)i.carry=true});
   });
@@ -213,7 +221,7 @@ async function call(action,extra){
   draw();
 }
 const KIND=['Lecture','Exercises','Worksheet','Homework','Assignment','','','','Material'];
-const task=(s,si,i,ii)=>`<label class="task"><input type="checkbox" data-s="${si}" data-i="${ii}" ${i.done?'checked':''}><span>${esc(KIND[rank(i)]||bare(i.t)||clean(i.t))}${i.carry&&!i.done?' <b>(carried over)</b>':''}</span><input class="min" type="number" min="10" max="300" data-min="${si}.${ii}" value="${full(i)}" aria-label="Minutes"> min</label>`;
+const task=(s,si,i,ii)=>`<label class="task"><input type="checkbox" data-s="${si}" data-i="${ii}" ${i.done?'checked':''}><span>${esc((rank(i)===0&&!topics(s).some(g=>g.items.includes(i))?bare(i.t):KIND[rank(i)])||bare(i.t)||clean(i.t))}${i.carry&&!i.done?' <b>(carried over)</b>':''}</span><input class="min" type="number" min="10" max="300" data-min="${si}.${ii}" value="${mins(i)}" aria-label="Minutes"> min</label>`;
 const list=f=>S.subs.flatMap((s,si)=>s.items.map((i,ii)=>f(i)?task(s,si,i,ii):'')).join('');
 const bar=(label,v)=>`<label>${esc(label)} ${v}%<progress value="${v}" max="100"></progress></label>`;
 const views={
@@ -235,7 +243,7 @@ const views={
       const T=topics(s);let last=null;today+=`<h3>${esc(s.name)}</h3>`;
       mine.forEach(([i,ii])=>{
         const name=rank(i)===7?'Past finals':T[i.pos]?.name||'Other material';
-        if(name!==last){last=name;today+=`<p><b>${esc(name)}</b>${s.items.some(o=>!o.dup&&o.pos===i.pos&&o.day&&o.day<sel)?' (continued)':''}</p>`}
+        if(name!==last){last=name;today+=`<p class="topic${mine.every(([o])=>o.pos!==i.pos||o.done)?' off':''}"><b>${esc(name)}</b>${s.items.some(o=>!o.dup&&o.pos===i.pos&&o.day&&o.day<sel)?' (continued)':''}</p>`}
         today+=`<small>${clock(t)}–${clock(t+mins(i))}</small>`+task(s,si,i,ii);t+=mins(i)+10})});
     const dates=(S.courses||[]).filter(c=>!S.subs.some(s=>s.name===c.name));
     return `${dates.length?`<section><h2>When are your finals?</h2>${dates.map(c=>`<label>${esc(c.name)}<input type="date" min="${at(0)}" data-course="${esc(c.name)}"></label>`).join('')}</section>`:''}
@@ -265,7 +273,7 @@ function draw(){
   const v=views[location.hash.slice(1)]||views.home;
   main.innerHTML=(msg?`<p>${esc(msg)}</p>`:'')+v();
 }
-function route(){msg='';q('nav').classList.remove('open');if(S.token&&(S.planned!==at(0)||S.rules!==7)){S.rules=7;plan()}draw();if(S.token&&/board|groups/.test(location.hash))call('sync')}
+function route(){msg='';q('nav').classList.remove('open');if(S.token&&(S.planned!==at(0)||S.rules!==8)){S.rules=8;plan()}draw();if(S.token&&/board|groups/.test(location.hash))call('sync')}
 main.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target.elements,status=q('#status');status.textContent='Reading CMS...';
   try{
