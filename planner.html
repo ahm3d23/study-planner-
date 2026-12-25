@@ -46,10 +46,12 @@ dialog[open]{animation:up .25s ease}dialog::backdrop{background:#0008;backdrop-f
 .wheel{position:relative;height:200px;width:80px;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;padding:80px 0;-webkit-mask-image:linear-gradient(transparent,#000 40%,#000 60%,transparent);mask-image:linear-gradient(transparent,#000 40%,#000 60%,transparent)}
 .wheel::-webkit-scrollbar{display:none}.wheel div{height:40px;line-height:40px;text-align:center;font-size:1.6rem;font-variant-numeric:tabular-nums;scroll-snap-align:center;cursor:pointer}
 select{font:inherit;width:100%;padding:8px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px}
+#done{width:min(94vw,480px);max-height:85vh;overflow:auto}
 </style></head><body>
 <header hidden><button id="menu" aria-label="Menu">☰</button><b>Finals planner</b><button id="theme"></button></header>
 <nav><a href="#home">Home</a><a href="#plan">My plan</a><a href="#board">Leaderboard</a><a href="#groups">Study groups</a><a href="#home" id="out">Log out</a></nav>
 <main></main>
+<dialog id="done" aria-label="Topics you already covered"></dialog>
 <dialog id="picker" aria-label="Choose start time"></dialog>
 <script>
 let S={hours:7,subs:[]};try{S=Object.assign(S,JSON.parse(localStorage.getItem('planner')))}catch(e){}
@@ -77,7 +79,7 @@ const bare=t=>clean(t).replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/\b(vod|vide
 const lecNo=t=>+(clean(t).match(/\b(?:lectures?|lec|chapter|l)\s*#?\s*(\d+)/i)||[])[1]||0;
 const PREFIX=/^(lectures?|lec|chapter)?\s*#?\s*\d*(\s*-\s*\d+)?\s*[:.–—-]*\s*/i;
 // main topics only: a numbered lecture series, otherwise merged topic names in CMS order
-const STOPW=new Set(['the','of','and','in','a','to','rigid','body','bodie','motion','on','for']);
+const STOPW=new Set(['the','of','and','in','a','to','rigid','body','bodie','motion','on','for','linear','collision']);
 const short=t=>bare(t).replace(/\s*[-–]?\s*\b(dr|prof)\b\.?.*$/i,'').replace(/^(ch(apter)?|l|lec(ture)?)\s*\.?\s*\d+\s*[-–]?\s*([a-d]\b)?\s*(part\s*[a-d\d]\b)?\s*[:.–-]*\s*/i,'').replace(/\s*[-–]?\s*\bpart\s*[a-d\d]+\b.*$/i,'').replace(/\s+(I{1,3}|IV)\b.*$/,'').replace(/\s+[-–]\s+.*$/,'').trim();
 const tokens=n=>[...new Set(n.toLowerCase().replace(/\bone\b/g,'1').replace(/\btwo\b/g,'2').replace(/(\d)\s*-?\s*d(imensions?)?\b/g,'$1d').match(/[a-z0-9]+/g)||[])].map(w=>w.replace(/s$/,'')).filter(w=>!STOPW.has(w)).map(w=>w.slice(0,6));
 const course=s=>(S.courses||[]).find(c=>c.name===s.name)||{};
@@ -147,7 +149,7 @@ function plan(){
   S.subs.sort((a,b)=>a.date.localeCompare(b.date));
   S.subs.forEach(s=>{
     s.items=relevant(s.items).filter(i=>!/\b(plan|syllabus|outline)\b/i.test(i.t));
-    const T=topics(s);s.items.forEach(i=>{i.dup=false;if(i.known){i.done=false;i.known=false}});delete s.covered;
+    const T=topics(s);s.items.forEach(i=>i.dup=false);
     T.forEach(g=>g.items.slice(1).forEach(i=>{i.dup=true;i.done=g.items[0].done;i.day=null}));
     const at_=new Map(s.items.map(i=>[i,position(s,i,T)]));
     s.items.sort((a,b)=>at_.get(a)-at_.get(b)||rank(a)-rank(b)||num(a.t)-num(b.t));
@@ -214,7 +216,7 @@ const views={
       mine.forEach(([i,ii])=>{today+=`<small>${clock(t)}–${clock(t+mins(i))}</small>`+task(s,si,i,ii);t+=mins(i)+10})});
     const dates=(S.courses||[]).filter(c=>!S.subs.some(s=>s.name===c.name));
     return `${dates.length?`<section><h2>When are your finals?</h2>${dates.map(c=>`<label>${esc(c.name)}<input type="date" min="${at(0)}" data-course="${esc(c.name)}"></label>`).join('')}</section>`:''}
-    ${S.started?'':`<section><h2>Ready to start?</h2><p>${S.subs.length?'Your plan counts from the day you press the button.':'Add your final dates first.'}</p><button data-act="start" ${S.subs.length?'':'disabled'}>Create plan</button></section>`}
+    ${S.started?'<button data-act="start">Update covered topics</button><p></p>':`<section><h2>Ready to start?</h2><p>${S.subs.length?'Your plan counts from the day you press the button.':'Add your final dates first.'}</p><button data-act="start" ${S.subs.length?'':'disabled'}>Create plan</button></section>`}
     <section><button data-act="prev">Previous</button> <b>${first.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</b> <button data-act="next">Next</button><div id="cal">${cal}</div></section>
     <section><div><button data-act="back">‹ Previous day</button> <button data-act="today">Today</button> <button data-act="fwd">Next day ›</button></div><h2>${sel===at(0)?'Today':new Date(sel+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</h2><label>Start studying at</label><button data-act="time">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')} ${time12(toMin(S.start||'10:00'))}</button><label>Hours per day (max 7)<input type="number" min="1" max="7" data-set="hours" value="${S.hours}"></label>${items().some(i=>i.day===sel&&!i.done&&i.len<full(i))?'<p><small>Some sessions are shortened so everything fits before your finals.</small></p>':''}${(sel===at(0)?today:today.replace(/type="checkbox"/g,'type="checkbox" disabled'))||'<p>Nothing scheduled.</p>'}</section>
     <section><h2>Subjects</h2>${S.subs.map((s,si)=>`<p>${esc(s.name)}: final ${s.date}${S.started&&s.items.some(i=>!i.done&&!i.day&&!i.dup)?`, ${s.items.filter(i=>!i.done&&!i.day&&!i.dup).length} items don’t fit in your hours`:''} <button data-act="remove" data-n="${si}">Remove</button></p>`).join('')}</section>`;
@@ -267,7 +269,7 @@ main.addEventListener('click',e=>{
   if(cell){sel=cell.dataset.day;draw();return}
   const {act,g,n,who}=e.target.dataset;if(!act)return;
   if(act==='time')openPicker();
-  else if(act==='start'){items().forEach(i=>{if(!i.done){i.carry=false;i.day=null}});S.started=at(0);sel=at(0);plan();draw()}
+  else if(act==='start')openTopics();
   else if(act==='back'||act==='fwd'||act==='today'){const d=new Date(sel+'T12:00');d.setDate(d.getDate()+(act==='fwd'?1:-1));sel=act==='today'?at(0):key(d);draw()}
   else if(act==='logout'){delete S.token;save();draw()}
   else if(act==='prev'||act==='next'){S.shift=(S.shift||0)+(act==='next'?1:-1);draw()}
@@ -298,6 +300,27 @@ picker.onclick=e=>{
   const {n,x}=e.target.dataset;
   if(n)e.target.parentNode.scrollTo?.({top:n*ROW,behavior:'smooth'});
   else if(x){if(x==='ok'){const [h,m,half]=[...picker.querySelectorAll('.wheel')].map(value);S.start=String(h+half*12).padStart(2,'0')+':'+String(m).padStart(2,'0');save();draw()}shut()}
+};
+const pop=q('#done');
+function openTopics(){
+  pop.innerHTML='<h2>Which topics have you covered?</h2>'+S.subs.map((s,si)=>`<h3>${esc(s.name)}</h3>`+topics(s).map((g,n)=>
+    `<label class="task"><input type="checkbox" data-t="${si}.${n}" ${s.covered?.includes(g.name)||(g.items.length&&g.items.every(i=>i.done))?'checked':''}><span>${esc(g.name)}</span></label>`).join('')).join('')+
+    '<p><button data-x="cancel">Cancel</button> <button data-x="ok">Create my plan</button></p>';
+  pop.showModal?pop.showModal():pop.setAttribute('open','');
+}
+pop.onclick=e=>{const x=e.target.dataset.x;if(!x)return;
+  if(x==='ok'){
+    S.subs.forEach((s,si)=>{const T=topics(s),boxes=[...pop.querySelectorAll(`[data-t^="${si}."]`)],has=boxes.map(b=>b.checked);
+      const all=has.length>0&&has.every(Boolean);
+      const unticked=T.filter((g,n)=>boxes[n].defaultChecked&&!has[n]).flatMap(g=>g.items);
+      s.covered=T.filter((g,n)=>has[n]).map(g=>g.name);
+      s.items.forEach(i=>{const c=covers(s,i,T);
+        if(all||(rank(i)!==7&&c.length>0&&c.every(n=>has[n]))){if(!i.done){i.done=true;i.known=true}}
+        else if(i.known||unticked.includes(i)){i.done=false;i.known=false}
+        if(!i.done||i.known){i.carry=false;i.day=null}})});
+    S.started=at(0);sel=at(0);plan();draw();
+  }
+  pop.close?pop.close():pop.removeAttribute('open');
 };
 q('#menu').onclick=e=>{e.stopPropagation();q('nav').classList.toggle('open')};
 document.addEventListener('click',e=>{if(!e.target.closest('nav'))q('nav').classList.remove('open')});
