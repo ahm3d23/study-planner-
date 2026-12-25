@@ -6,6 +6,7 @@ import requests
 from bs4 import BeautifulSoup
 from flask import Flask, jsonify, request
 from requests_ntlm import HttpNtlmAuth
+from scan import scan
 
 BASE = "https://cms.guc.edu.eg/apps/student/"
 SKIP = re.compile(r"solution|model answer|announcement|grade", re.I)
@@ -68,7 +69,7 @@ def import_courses():
         r.raise_for_status()
         return BeautifulSoup(r.text, "html.parser")
 
-    courses = []
+    courses, links = [], {}
     try:
         front = page("HomePageStn.aspx")
         ids = set(re.findall(r"(?<![\d-])\d{2}-\d{4,5}(?![\d-])", front.get_text(" ")))
@@ -82,11 +83,15 @@ def import_courses():
                 t = " ".join(box.get_text(" ", strip=True).split()) if box else ""
                 if t and not SKIP.search(t) and t not in items:
                     items.append(t)
+                    a = card.parent.select_one("a[href*='Uploads'], a[href$='.pdf']")
+                    if a:
+                        links[t] = a["href"]
             if items:
                 courses.append({"name": c[1], "items": items[::-1]})
     except requests.RequestException as e:
         wrong = getattr(e.response, "status_code", None) == 401
         return fail("Wrong username or password." if wrong else "Could not reach CMS.", 502)
+    scan(courses, links, (user + "@student.guc.edu.eg", d["password"]), BASE)
     name = " ".join(w.capitalize() for w in user.split("."))
     token = secrets.token_urlsafe(32)
     if len(ids) != 1:

@@ -45,10 +45,12 @@ dialog[open]{animation:up .25s ease}dialog::backdrop{background:#0008;backdrop-f
 .wheels::before{content:"";position:absolute;left:0;right:0;top:80px;height:40px;border-radius:10px;background:var(--line)}
 .wheel{position:relative;height:200px;width:80px;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;padding:80px 0;-webkit-mask-image:linear-gradient(transparent,#000 40%,#000 60%,transparent);mask-image:linear-gradient(transparent,#000 40%,#000 60%,transparent)}
 .wheel::-webkit-scrollbar{display:none}.wheel div{height:40px;line-height:40px;text-align:center;font-size:1.6rem;font-variant-numeric:tabular-nums;scroll-snap-align:center;cursor:pointer}
+#done{width:min(94vw,480px);max-height:85vh;overflow:auto}
 </style></head><body>
 <header hidden><button id="menu" aria-label="Menu">☰</button><b>Finals planner</b><button id="theme"></button></header>
 <nav><a href="#home">Home</a><a href="#plan">My plan</a><a href="#board">Leaderboard</a><a href="#groups">Study groups</a><a href="#home" id="out">Log out</a></nav>
 <main></main>
+<dialog id="done" aria-label="Topics you already covered"></dialog>
 <dialog id="picker" aria-label="Choose start time"></dialog>
 <script>
 let S={hours:7,subs:[]};try{S=Object.assign(S,JSON.parse(localStorage.getItem('planner')))}catch(e){}
@@ -68,15 +70,36 @@ const clean=t=>t.replace(/^\s*\d+\s*[-.):]\s*/,'');
 const code=n=>(n.match(/[A-Z]{3,5}\s?\d{3,4}/)||[n])[0];
 const num=t=>+(clean(t).match(/\d+/)||[1e6])[0];
 // [pattern, estimated minutes, priority: 0 is most important]
-const TYPES=[[/quiz/i,45,5],[/\bfinal/i,120,6],[/mid-?term/i,120,9],[/home ?work|\bhw\b/i,75,3],[/assignment/i,90,4],[/work ?sheet|\bsheet/i,60,2],[/exercise|tutorial|practice/i,75,1],[/lecture/i,60,0],[/./,45,7]];
-const MAIN=t=>type(t)[2]<7;
+const TYPES=[[/quiz/i,45,5],[/\bfinal/i,120,7],[/mid-?term/i,120,6],[/home ?work|\bhw\b/i,75,3],[/assignment/i,90,4],[/work ?sheet|\bsheet/i,60,2],[/exercise|tutorial|practice/i,75,1],[/lecture|chapter/i,60,0],[/./,45,8]];
+const type=t=>TYPES.find(x=>x[0].test(t));
+const rank=i=>type(i.t)[2];
+const meta=(s,i)=>(S.courses||[]).find(c=>c.name===s.name)?.meta?.[i.t]||{};
+function topics(s){
+  const l=s.items.filter(i=>rank(i)===0);
+  return (l.length?l:s.items.filter(i=>rank(i)===8)).sort((a,b)=>num(a.t)-num(b.t));
+}
+// which topics an item covers: from the file's text, else from its number
+function covers(s,i,T){
+  if(T.includes(i))return [T.indexOf(i)];
+  const found=(meta(s,i).covers||[]).map(n=>T.findIndex(x=>x.t===n)).filter(n=>n>=0);
+  if(found.length)return found;
+  if(rank(i)>0&&rank(i)<5){const n=T.findIndex(x=>num(x.t)===num(i.t));if(n>=0)return [n]}
+  return [];
+}
+function position(s,i,T){
+  if(rank(i)===7)return 1e6;
+  const c=covers(s,i,T);if(c.length)return Math.max(...c);
+  if(rank(i)===6)return Math.floor((T.length-1)/2);
+  const same=s.items.filter(x=>rank(x)===rank(i)).sort((a,b)=>num(a.t)-num(b.t));
+  return Math.max(0,Math.ceil((same.indexOf(i)+1)/(same.length+1)*T.length)-1);
+}
+const MAIN=t=>type(t)[2]<8;
 function relevant(all){
   const main=all.filter(i=>MAIN(i.t));
   if(main.length)return main;
   const other=all.filter(i=>/pdf|slide|chapter|topic|unit|vod|video/i.test(i.t));
   return other.length?other:all;
 }
-const type=t=>TYPES.find(x=>x[0].test(t));
 const full=i=>i.min||type(i.t)[1];
 const mins=i=>i.len||full(i);
 const items=()=>S.subs.flatMap(s=>s.items);
@@ -102,7 +125,8 @@ function plan(){
   S.subs.sort((a,b)=>a.date.localeCompare(b.date));
   S.subs.forEach(s=>{
     s.items=relevant(s.items);
-    s.items.sort((a,b)=>num(a.t)-num(b.t)||type(a.t)[2]-type(b.t)[2]);
+    const T=topics(s),at_=new Map(s.items.map(i=>[i,position(s,i,T)]));
+    s.items.sort((a,b)=>at_.get(a)-at_.get(b)||rank(a)-rank(b)||num(a.t)-num(b.t));
     s.items.forEach(i=>{if(!i.done&&i.day&&i.day<now)i.carry=true});
   });
   // [keep revision day, time factor for important items, for the rest]: stop at the first that fits
@@ -166,7 +190,7 @@ const views={
       mine.forEach(([i,ii])=>{today+=`<small>${clock(t)}–${clock(t+mins(i))}</small>`+task(s,si,i,ii);t+=mins(i)+10})});
     const dates=(S.courses||[]).filter(c=>!S.subs.some(s=>s.name===c.name));
     return `${dates.length?`<section><h2>When are your finals?</h2>${dates.map(c=>`<label>${esc(c.name)}<input type="date" min="${at(0)}" data-course="${esc(c.name)}"></label>`).join('')}</section>`:''}
-    ${S.started?'':`<section><h2>Ready to start?</h2><p>${S.subs.length?'Your plan counts from the day you press the button.':'Add your final dates first.'}</p><button data-act="start" ${S.subs.length?'':'disabled'}>Create plan</button></section>`}
+    ${S.started?'<button data-act="start">Update covered topics</button><p></p>':`<section><h2>Ready to start?</h2><p>${S.subs.length?'Your plan counts from the day you press the button.':'Add your final dates first.'}</p><button data-act="start" ${S.subs.length?'':'disabled'}>Create plan</button></section>`}
     <section><button data-act="prev">Previous</button> <b>${first.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</b> <button data-act="next">Next</button><div id="cal">${cal}</div></section>
     <section><div><button data-act="back">‹ Previous day</button> <button data-act="today">Today</button> <button data-act="fwd">Next day ›</button></div><h2>${sel===at(0)?'Today':new Date(sel+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</h2><label>Start studying at</label><button data-act="time">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')} ${time12(toMin(S.start||'10:00'))}</button><label>Hours per day (max 7)<input type="number" min="1" max="7" data-set="hours" value="${S.hours}"></label>${items().some(i=>i.day===sel&&!i.done&&i.len<full(i))?'<p><small>Some sessions are shortened so everything fits before your finals.</small></p>':''}${(sel===at(0)?today:today.replace(/type="checkbox"/g,'type="checkbox" disabled'))||'<p>Nothing scheduled.</p>'}</section>
     <section><h2>Subjects</h2>${S.subs.map((s,si)=>`<p>${esc(s.name)}: final ${s.date}${S.started&&s.items.some(i=>!i.done&&!i.day)?`, ${s.items.filter(i=>!i.done&&!i.day).length} items don’t fit in your hours`:''} <button data-act="remove" data-n="${si}">Remove</button></p>`).join('')}</section>`;
@@ -219,7 +243,7 @@ main.addEventListener('click',e=>{
   if(cell){sel=cell.dataset.day;draw();return}
   const {act,g,n,who}=e.target.dataset;if(!act)return;
   if(act==='time')openPicker();
-  else if(act==='start'){items().forEach(i=>{if(!i.done){i.carry=false;i.day=null}});S.started=at(0);sel=at(0);plan();draw()}
+  else if(act==='start')openTopics();
   else if(act==='back'||act==='fwd'||act==='today'){const d=new Date(sel+'T12:00');d.setDate(d.getDate()+(act==='fwd'?1:-1));sel=act==='today'?at(0):key(d);draw()}
   else if(act==='logout'){delete S.token;save();draw()}
   else if(act==='prev'||act==='next'){S.shift=(S.shift||0)+(act==='next'?1:-1);draw()}
@@ -250,6 +274,31 @@ picker.onclick=e=>{
   const {n,x}=e.target.dataset;
   if(n)e.target.parentNode.scrollTo?.({top:n*ROW,behavior:'smooth'});
   else if(x){if(x==='ok'){const [h,m,half]=[...picker.querySelectorAll('.wheel')].map(value);S.start=String(h+half*12).padStart(2,'0')+':'+String(m).padStart(2,'0');save();draw()}shut()}
+};
+const pop=q('#done');
+const midterm=(s,T)=>Math.max(-1,...s.items.filter(i=>rank(i)===6).flatMap(i=>covers(s,i,T)));
+function openTopics(){
+  pop.innerHTML='<h2>What have you already covered?</h2>'+S.subs.map((s,si)=>{const T=topics(s),m=midterm(s,T);
+    return `<h3>${esc(s.name)}</h3><label class="task"><input type="checkbox" data-mid="${si}" data-upto="${m}" ${m<0?'disabled':''}><span><b>Midterms</b>${m<0?' (could not detect what it covers)':''}</span></label>`+
+    T.map((i,n)=>`<label class="task"><input type="checkbox" data-t="${si}.${n}" ${i.done?'checked':''}><span>${esc(clean(i.t))}${meta(s,i).name?': '+esc(meta(s,i).name):''}</span></label>`).join('')}).join('')+
+    '<p><button data-x="cancel">Cancel</button> <button data-x="ok">Create my plan</button></p>';
+  pop.showModal?pop.showModal():pop.setAttribute('open','');
+}
+const hide=()=>pop.close?pop.close():pop.removeAttribute('open');
+pop.onchange=e=>{const {mid,upto}=e.target.dataset;if(mid===undefined)return;
+  pop.querySelectorAll(`[data-t^="${mid}."]`).forEach(b=>{if(+b.dataset.t.split('.')[1]<=+upto)b.checked=e.target.checked})};
+pop.onclick=e=>{const x=e.target.dataset.x;if(!x)return;
+  if(x==='ok'){
+    S.subs.forEach((s,si)=>{const T=topics(s),boxes=[...pop.querySelectorAll(`[data-t^="${si}."]`)],has=boxes.map(b=>b.checked);
+      const all=has.length&&has.every(Boolean),mid=pop.querySelector(`[data-mid="${si}"]`).checked;
+      s.items.forEach(i=>{const c=covers(s,i,T);
+        const known=all||(mid&&rank(i)===6)||(rank(i)!==7&&c.length>0&&c.every(n=>has[n]));
+        if(known){if(!i.done){i.done=true;i.known=true;i.day=null}}
+        else if(i.known||(T.includes(i)&&i.done)){i.done=false;i.known=false}
+        if(!i.done){i.carry=false;i.day=null}})});
+    S.started=at(0);sel=at(0);plan();draw();
+  }
+  hide();
 };
 q('#menu').onclick=e=>{e.stopPropagation();q('nav').classList.toggle('open')};
 document.addEventListener('click',e=>{if(!e.target.closest('nav'))q('nav').classList.remove('open')});
