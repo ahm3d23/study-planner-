@@ -46,6 +46,7 @@ dialog[open]{animation:up .25s ease}dialog::backdrop{background:#0008;backdrop-f
 .wheel{position:relative;height:200px;width:80px;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;padding:80px 0;-webkit-mask-image:linear-gradient(transparent,#000 40%,#000 60%,transparent);mask-image:linear-gradient(transparent,#000 40%,#000 60%,transparent)}
 .wheel::-webkit-scrollbar{display:none}.wheel div{height:40px;line-height:40px;text-align:center;font-size:1.6rem;font-variant-numeric:tabular-nums;scroll-snap-align:center;cursor:pointer}
 #done{width:min(94vw,480px);max-height:85vh;overflow:auto}
+select{font:inherit;width:100%;padding:8px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px}
 </style></head><body>
 <header hidden><button id="menu" aria-label="Menu">☰</button><b>Finals planner</b><button id="theme"></button></header>
 <nav><a href="#home">Home</a><a href="#plan">My plan</a><a href="#board">Leaderboard</a><a href="#groups">Study groups</a><a href="#home" id="out">Log out</a></nav>
@@ -70,20 +71,39 @@ const clean=t=>t.replace(/^\s*\d+\s*[-.):]\s*/,'');
 const code=n=>(n.match(/[A-Z]{3,5}\s?\d{3,4}/)||[n])[0];
 const num=t=>+(clean(t).match(/\d+/)||[1e6])[0];
 // [pattern, estimated minutes, priority: 0 is most important]
-const TYPES=[[/quiz/i,45,5],[/\bfinal/i,120,7],[/mid-?term/i,120,6],[/home ?work|\bhw\b/i,75,3],[/assignment/i,90,4],[/work ?sheet|\bsheet/i,60,2],[/exercise|tutorial|practice/i,75,1],[/lecture|chapter/i,60,0],[/./,45,8]];
+const TYPES=[[/quiz/i,45,5],[/\bfinal/i,120,7],[/mid[\s_-]?(term|sem)/i,120,6],[/home ?work|\bhw\b/i,75,3],[/assignment/i,90,4],[/work ?sheet|\bsheet/i,60,2],[/exercise|tutorial|practice/i,75,1],[/lecture|chapter/i,60,0],[/./,45,8]];
 const type=t=>TYPES.find(x=>x[0].test(t));
 const rank=i=>type(i.t)[2];
 const meta=(s,i)=>(S.courses||[]).find(c=>c.name===s.name)?.meta?.[i.t]||{};
+const bare=t=>clean(t).replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/\b(vod|video|recording|lecture\s*(slides?|plus|notes)|lecture\s*\+|slides?|pdf)\b/gi,' ').replace(/\s+/g,' ').replace(/^[\s:+|_.–—-]+|[\s:+|_.–—-]+$/g,'');
+const lecNo=t=>+(clean(t).match(/\b(?:lectures?|lec|chapter|l)\s*#?\s*(\d+)/i)||[])[1]||0;
+const PREFIX=/^(lectures?|lec|chapter)?\s*#?\s*\d*(\s*-\s*\d+)?\s*[:.–—-]*\s*/i;
+// one entry per topic: slides, VoD and Lecture Plus of the same topic are grouped
 function topics(s){
-  const l=s.items.filter(i=>rank(i)===0);
-  return (l.length?l:s.items.filter(i=>rank(i)===8)).sort((a,b)=>num(a.t)-num(b.t));
+  let l=s.items.filter(i=>rank(i)===0||(rank(i)===8&&/vod|video|recording/i.test(i.t)));
+  if(!l.length)l=s.items.filter(i=>rank(i)===8);
+  const head=i=>bare(meta(s,i).name||'').replace(PREFIX,'');
+  const seen={};l.forEach(i=>(seen[head(i)]=seen[head(i)]||new Set()).add(lecNo(i.t)));
+  const G=[];
+  [...l].sort((a,b)=>num(a.t)-num(b.t)).forEach(i=>{
+    const n=lecNo(i.t),h=head(i),name=bare(i.t).replace(PREFIX,'')||(seen[h]?.size<3?h:'');
+    const key=name.toLowerCase();
+    let g=G.find(g=>(key&&g.key===key)||(n&&g.n===n));
+    if(!g)G.push(g={n,key,name,items:[]});
+    if(!g.name){g.name=name;g.key=key}
+    g.items.push(i);
+  });
+  G.sort((a,b)=>a.n&&b.n?a.n-b.n:0);
+  G.forEach((g,k)=>g.name=g.name||'Lecture '+(g.n||k+1));
+  return G;
 }
+function label(s,i){const g=topics(s).find(g=>g.items.includes(i));return g?g.name:bare(i.t)||clean(i.t)}
 // which topics an item covers: from the file's text, else from its number
 function covers(s,i,T){
-  if(T.includes(i))return [T.indexOf(i)];
-  const found=(meta(s,i).covers||[]).map(n=>T.findIndex(x=>x.t===n)).filter(n=>n>=0);
+  const own=T.findIndex(g=>g.items.includes(i));if(own>=0)return [own];
+  const found=(meta(s,i).covers||[]).map(n=>T.findIndex(g=>g.items.some(x=>x.t===n))).filter(n=>n>=0);
   if(found.length)return found;
-  if(rank(i)>0&&rank(i)<5){const n=T.findIndex(x=>num(x.t)===num(i.t));if(n>=0)return [n]}
+  if(rank(i)>0&&rank(i)<5){const n=T.findIndex((g,k)=>(g.n||k+1)===num(i.t));if(n>=0)return [n]}
   return [];
 }
 function position(s,i,T){
@@ -102,7 +122,7 @@ function relevant(all){
 }
 const full=i=>i.min||type(i.t)[1];
 const mins=i=>i.len||full(i);
-const items=()=>S.subs.flatMap(s=>s.items);
+const items=()=>S.subs.flatMap(s=>s.items.filter(i=>!i.dup));
 const store=()=>{try{localStorage.setItem('planner',JSON.stringify(S))}catch(e){}};
 const SHARED=['hours','start','subs','ticks','courses','planned','rules','started'];
 const snapshot=()=>Object.fromEntries(SHARED.map(k=>[k,S[k]]));
@@ -125,7 +145,9 @@ function plan(){
   S.subs.sort((a,b)=>a.date.localeCompare(b.date));
   S.subs.forEach(s=>{
     s.items=relevant(s.items);
-    const T=topics(s),at_=new Map(s.items.map(i=>[i,position(s,i,T)]));
+    const T=topics(s);s.items.forEach(i=>i.dup=false);
+    T.forEach(g=>g.items.slice(1).forEach(i=>{i.dup=true;i.done=g.items[0].done;i.day=null}));
+    const at_=new Map(s.items.map(i=>[i,position(s,i,T)]));
     s.items.sort((a,b)=>at_.get(a)-at_.get(b)||rank(a)-rank(b)||num(a.t)-num(b.t));
     s.items.forEach(i=>{if(!i.done&&i.day&&i.day<now)i.carry=true});
   });
@@ -137,7 +159,7 @@ function plan(){
 function fit(cap,buffer,hi,lo){
   const now=at(0);
   const Q=S.subs.map(s=>{
-    const todo=s.items.filter(i=>!i.done),n=left(s.date);
+    const todo=s.items.filter(i=>!i.done&&!i.dup),n=left(s.date);
     todo.forEach(i=>{i.day=null;i.len=Math.min(full(i),Math.max(15,Math.round(full(i)*(type(i.t)[2]<3?hi:lo)/5)*5))});
     return {end:n<0?0:buffer&&n>2?n-1:Math.max(1,n),todo};
   });
@@ -169,7 +191,7 @@ async function call(action,extra){
   catch(e){msg=e.message}
   draw();
 }
-const task=(s,si,i,ii)=>`<label class="task"><input type="checkbox" data-s="${si}" data-i="${ii}" ${i.done?'checked':''}><span>${esc(code(s.name))}: ${esc(clean(i.t))}${i.carry&&!i.done?' <b>(carried over)</b>':''}</span><input class="min" type="number" min="10" max="300" data-min="${si}.${ii}" value="${full(i)}" aria-label="Minutes"> min</label>`;
+const task=(s,si,i,ii)=>`<label class="task"><input type="checkbox" data-s="${si}" data-i="${ii}" ${i.done?'checked':''}><span>${esc(code(s.name))}: ${esc(label(s,i))}${i.carry&&!i.done?' <b>(carried over)</b>':''}</span><input class="min" type="number" min="10" max="300" data-min="${si}.${ii}" value="${full(i)}" aria-label="Minutes"> min</label>`;
 const list=f=>S.subs.flatMap((s,si)=>s.items.map((i,ii)=>f(i)?task(s,si,i,ii):'')).join('');
 const bar=(label,v)=>`<label>${esc(label)} ${v}%<progress value="${v}" max="100"></progress></label>`;
 const views={
@@ -193,7 +215,7 @@ const views={
     ${S.started?'<button data-act="start">Update covered topics</button><p></p>':`<section><h2>Ready to start?</h2><p>${S.subs.length?'Your plan counts from the day you press the button.':'Add your final dates first.'}</p><button data-act="start" ${S.subs.length?'':'disabled'}>Create plan</button></section>`}
     <section><button data-act="prev">Previous</button> <b>${first.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</b> <button data-act="next">Next</button><div id="cal">${cal}</div></section>
     <section><div><button data-act="back">‹ Previous day</button> <button data-act="today">Today</button> <button data-act="fwd">Next day ›</button></div><h2>${sel===at(0)?'Today':new Date(sel+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</h2><label>Start studying at</label><button data-act="time">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')} ${time12(toMin(S.start||'10:00'))}</button><label>Hours per day (max 7)<input type="number" min="1" max="7" data-set="hours" value="${S.hours}"></label>${items().some(i=>i.day===sel&&!i.done&&i.len<full(i))?'<p><small>Some sessions are shortened so everything fits before your finals.</small></p>':''}${(sel===at(0)?today:today.replace(/type="checkbox"/g,'type="checkbox" disabled'))||'<p>Nothing scheduled.</p>'}</section>
-    <section><h2>Subjects</h2>${S.subs.map((s,si)=>`<p>${esc(s.name)}: final ${s.date}${S.started&&s.items.some(i=>!i.done&&!i.day)?`, ${s.items.filter(i=>!i.done&&!i.day).length} items don’t fit in your hours`:''} <button data-act="remove" data-n="${si}">Remove</button></p>`).join('')}</section>`;
+    <section><h2>Subjects</h2>${S.subs.map((s,si)=>`<p>${esc(s.name)}: final ${s.date}${S.started&&s.items.some(i=>!i.done&&!i.day&&!i.dup)?`, ${s.items.filter(i=>!i.done&&!i.day&&!i.dup).length} items don’t fit in your hours`:''} <button data-act="remove" data-n="${si}">Remove</button></p>`).join('')}</section>`;
   },
   board(){
     return `<section><h2>Streak leaderboard</h2><ol>${(social?.board||[]).map(x=>`<li>${esc(x.name)}: ${x.streak} days</li>`).join('')}</ol></section>`;
@@ -216,7 +238,7 @@ function draw(){
   const v=views[location.hash.slice(1)]||views.home;
   main.innerHTML=(msg?`<p>${esc(msg)}</p>`:'')+v();
 }
-function route(){msg='';q('nav').classList.remove('open');if(S.token&&(S.planned!==at(0)||S.rules!==3)){S.rules=3;plan()}draw();if(S.token&&/board|groups/.test(location.hash))call('sync')}
+function route(){msg='';q('nav').classList.remove('open');if(S.token&&(S.planned!==at(0)||S.rules!==4)){S.rules=4;plan()}draw();if(S.token&&/board|groups/.test(location.hash))call('sync')}
 main.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target.elements,status=q('#status');status.textContent='Reading CMS...';
   try{
@@ -231,7 +253,7 @@ main.addEventListener('submit',async e=>{
 });
 main.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
-  if(d.s!==undefined){const i=S.subs[d.s].items[d.i];i.done=t.checked;if(t.checked){i.day=at(0);if(!S.ticks.includes(at(0)))S.ticks.push(at(0))}save();draw();call('sync');return}
+  if(d.s!==undefined){const s=S.subs[d.s],i=s.items[d.i];i.done=t.checked;topics(s).find(g=>g.items.includes(i))?.items.forEach(x=>x.done=t.checked);if(t.checked){i.day=at(0);if(!S.ticks.includes(at(0)))S.ticks.push(at(0))}save();draw();call('sync');return}
   if(d.min){const [a,b]=d.min.split('.');S.subs[a].items[b].min=Math.max(10,+t.value||30);plan()}
   else if(d.course&&t.value){const c=S.courses.find(c=>c.name===d.course);S.subs.push({name:c.name,date:t.value,items:c.items.map(x=>({t:x,done:false}))});plan()}
   else if(d.set){S[d.set]=d.set==='hours'?Math.min(7,Math.max(1,+t.value||7)):t.value.trim();save();if(d.set==='nick'){call('sync');return}plan()}
@@ -276,11 +298,12 @@ picker.onclick=e=>{
   else if(x){if(x==='ok'){const [h,m,half]=[...picker.querySelectorAll('.wheel')].map(value);S.start=String(h+half*12).padStart(2,'0')+':'+String(m).padStart(2,'0');save();draw()}shut()}
 };
 const pop=q('#done');
-const midterm=(s,T)=>Math.max(-1,...s.items.filter(i=>rank(i)===6).flatMap(i=>covers(s,i,T)));
+const course=s=>(S.courses||[]).find(c=>c.name===s.name)||{};
+const midterm=(s,T)=>Math.max(-1,...(course(s).mid||[]).map(n=>T.findIndex(g=>g.items.some(x=>x.t===n))));
 function openTopics(){
   pop.innerHTML='<h2>What have you already covered?</h2>'+S.subs.map((s,si)=>{const T=topics(s),m=midterm(s,T);
-    return `<h3>${esc(s.name)}</h3><label class="task"><input type="checkbox" data-mid="${si}" data-upto="${m}" ${m<0?'disabled':''}><span><b>Midterms</b>${m<0?' (could not detect what it covers)':''}</span></label>`+
-    T.map((i,n)=>`<label class="task"><input type="checkbox" data-t="${si}.${n}" ${i.done?'checked':''}><span>${esc(clean(i.t))}${meta(s,i).name?': '+esc(meta(s,i).name):''}</span></label>`).join('')}).join('')+
+    return `<h3>${esc(s.name)}</h3><label class="task"><input type="checkbox" data-mid="${si}" data-upto="${m}" ${m<0?'disabled':''}><span><b>Midterms</b> ${m<0?'(not detected: '+esc(course(s).midWhy||'sync your courses again')+')':'(up to '+esc(T[m].name)+')'}</span></label>`+
+    T.map((g,n)=>`<label class="task"><input type="checkbox" data-t="${si}.${n}" ${g.items.every(i=>i.done)?'checked':''}><span>${esc(g.name)}</span></label>`).join('')}).join('')+
     '<p><button data-x="cancel">Cancel</button> <button data-x="ok">Create my plan</button></p>';
   pop.showModal?pop.showModal():pop.setAttribute('open','');
 }
@@ -294,7 +317,7 @@ pop.onclick=e=>{const x=e.target.dataset.x;if(!x)return;
       s.items.forEach(i=>{const c=covers(s,i,T);
         const known=all||(mid&&rank(i)===6)||(rank(i)!==7&&c.length>0&&c.every(n=>has[n]));
         if(known){if(!i.done){i.done=true;i.known=true;i.day=null}}
-        else if(i.known||(T.includes(i)&&i.done)){i.done=false;i.known=false}
+        else if(i.known||(T.some(g=>g.items.includes(i))&&i.done)){i.done=false;i.known=false}
         if(!i.done){i.carry=false;i.day=null}})});
     S.started=at(0);sel=at(0);plan();draw();
   }
