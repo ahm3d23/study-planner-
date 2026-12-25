@@ -86,7 +86,17 @@ const course=s=>(S.courses||[]).find(c=>c.name===s.name)||{};
 function topics(s){
   const l=s.items.filter(i=>(rank(i)===0||(rank(i)===8&&/vod|video|recording/i.test(i.t)))&&!/summary|revision/i.test(i.t));
   const nums=new Set(l.map(i=>lecNo(i.t)).filter(n=>n>0&&n<=40));
-  if(nums.size>=5)return Array.from({length:Math.max(...nums)},(_,k)=>({n:k+1,name:'Lecture '+(k+1),items:l.filter(i=>lecNo(i.t)===k+1)}));
+  if(nums.size>=5){
+    const R=Array.from({length:Math.max(...nums)},(_,k)=>({n:k+1,ns:[k+1],name:'',items:l.filter(i=>lecNo(i.t)===k+1)}));
+    R.forEach(g=>{const h=g.items.map(i=>short(meta(s,i).name||'')).find(h=>h.length>3&&!/^(lecture|chapter|math|outline|plan|dr|prof|german)/i.test(h));g.head=h||''});
+    const out=[];
+    R.forEach(g=>{
+      const useful=g.head&&R.filter(o=>o.head===g.head).length<3;g.name=useful?g.head:'Lecture '+g.n;
+      const same=out.find(o=>o.name.toLowerCase()===g.name.toLowerCase());
+      if(same){same.items.push(...g.items);same.ns.push(g.n)}else out.push(g);
+    });
+    return out;
+  }
   const cms=course(s).items||[];
   let G=[];
   [...l].sort((a,b)=>cms.indexOf(a.t)-cms.indexOf(b.t)).forEach(i=>{
@@ -107,7 +117,7 @@ function covers(s,i,T){
   const own=T.findIndex(g=>g.items.includes(i));if(own>=0)return [own];
   const found=(meta(s,i).covers||[]).map(n=>T.findIndex(g=>g.items.some(x=>x.t===n))).filter(n=>n>=0);
   if(found.length)return found;
-  if(rank(i)>0&&rank(i)<5){const n=T.findIndex((g,k)=>(g.n||k+1)===num(i.t));if(n>=0)return [n]}
+  if(rank(i)>0&&rank(i)<5){const n=T.findIndex((g,k)=>g.ns?g.ns.includes(num(i.t)):(g.n||k+1)===num(i.t));if(n>=0)return [n]}
   return [];
 }
 function position(s,i,T){
@@ -152,15 +162,16 @@ function plan(){
     const T=topics(s);s.items.forEach(i=>i.dup=false);
     T.forEach(g=>g.items.slice(1).forEach(i=>{i.dup=true;i.done=g.items[0].done;i.day=null}));
     const at_=new Map(s.items.map(i=>[i,position(s,i,T)]));
+    s.items.forEach(i=>i.pos=at_.get(i));
     s.items.sort((a,b)=>at_.get(a)-at_.get(b)||rank(a)-rank(b)||num(a.t)-num(b.t));
     s.items.forEach(i=>{if(!i.done&&i.day&&i.day<now)i.carry=true});
   });
   // [keep revision day, time factor for important items, for the rest]: stop at the first that fits
   for(const [buffer,hi,lo] of [[1,1,1],[0,1,1],[0,1,.75],[0,.75,.5],[0,.5,.35],[0,.3,.2]])
-    if(fit(cap,buffer,hi,lo))break;
+    if(fit(cap,buffer,hi,lo,true)||fit(cap,buffer,hi,lo,false))break;
   save();
 }
-function fit(cap,buffer,hi,lo){
+function fit(cap,buffer,hi,lo,together){
   const now=at(0);
   const Q=S.subs.map(s=>{
     const todo=s.items.filter(i=>!i.done&&!i.dup),n=left(s.date);
@@ -176,7 +187,13 @@ function fit(cap,buffer,hi,lo){
     // the nearest final always gets a place, then the heaviest workloads: 1 to 3 subjects
     const pick=[live[0],...live.slice(1).sort((a,b)=>rate(b)-rate(a)).slice(0,2)];
     let used=items().filter(i=>i.done&&i.day===at(d)).reduce((a,i)=>a+mins(i),0);
-    const take=x=>{const i=x.todo[0];if(!i||used+mins(i)>cap)return 0;x.todo.shift();i.day=at(d);used+=mins(i);return mins(i)};
+    const take=x=>{ // a whole topic at once; split only when it has to
+      if(!x.todo.length)return 0;
+      let part=x.todo.filter(i=>i.pos===x.todo[0].pos);
+      const size=l=>l.reduce((a,i)=>a+mins(i),0);
+      if(used+size(part)>cap){if(together&&size(part)<=cap)return 0;part=[x.todo[0]]}
+      const m=size(part);if(used+m>cap)return 0;
+      x.todo.splice(0,part.length).forEach(i=>i.day=at(d));used+=m;return m};
     pick.forEach(x=>{const share=rate(x);let got=0,m=1;while(m&&got<share&&used<need){m=take(x);got+=m}});
     pick.forEach(x=>{while(used<need&&take(x));});
   }
@@ -195,7 +212,8 @@ async function call(action,extra){
   catch(e){msg=e.message}
   draw();
 }
-const task=(s,si,i,ii)=>`<label class="task"><input type="checkbox" data-s="${si}" data-i="${ii}" ${i.done?'checked':''}><span>${esc(code(s.name))}: ${esc(label(s,i))}${i.carry&&!i.done?' <b>(carried over)</b>':''}</span><input class="min" type="number" min="10" max="300" data-min="${si}.${ii}" value="${full(i)}" aria-label="Minutes"> min</label>`;
+const KIND=['Lecture','Exercises','Worksheet','Homework','Assignment','','','','Material'];
+const task=(s,si,i,ii)=>`<label class="task"><input type="checkbox" data-s="${si}" data-i="${ii}" ${i.done?'checked':''}><span>${esc(KIND[rank(i)]||bare(i.t)||clean(i.t))}${i.carry&&!i.done?' <b>(carried over)</b>':''}</span><input class="min" type="number" min="10" max="300" data-min="${si}.${ii}" value="${full(i)}" aria-label="Minutes"> min</label>`;
 const list=f=>S.subs.flatMap((s,si)=>s.items.map((i,ii)=>f(i)?task(s,si,i,ii):'')).join('');
 const bar=(label,v)=>`<label>${esc(label)} ${v}%<progress value="${v}" max="100"></progress></label>`;
 const views={
@@ -212,8 +230,13 @@ const views={
       cal+=`<div class="cell${k===at(0)?' now':''}${k===sel?' sel':''}" data-day="${k}">${n}${S.subs.map(s=>(s.date===k?`<b>Final ${esc(code(s.name))}</b>`:'')+(s.items.some(i=>i.day===k)?`<span>${esc(code(s.name))}</span>`:'')).join('')}</div>`}
     let t=(S.start||'10:00').split(':').reduce((h,x)=>h*60+ +x,0),today='';
     const clock=time12;
-    S.subs.forEach((s,si)=>{const mine=s.items.map((i,ii)=>[i,ii]).filter(x=>x[0].day===sel);
-      mine.forEach(([i,ii])=>{today+=`<small>${clock(t)}–${clock(t+mins(i))}</small>`+task(s,si,i,ii);t+=mins(i)+10})});
+    S.subs.forEach((s,si)=>{const mine=s.items.map((i,ii)=>[i,ii]).filter(x=>x[0].day===sel&&!x[0].dup);
+      if(!mine.length)return;
+      const T=topics(s);let last=null;today+=`<h3>${esc(s.name)}</h3>`;
+      mine.forEach(([i,ii])=>{
+        const name=rank(i)===7?'Past finals':T[i.pos]?.name||'Other material';
+        if(name!==last){last=name;today+=`<p><b>${esc(name)}</b>${s.items.some(o=>!o.dup&&o.pos===i.pos&&o.day&&o.day<sel)?' (continued)':''}</p>`}
+        today+=`<small>${clock(t)}–${clock(t+mins(i))}</small>`+task(s,si,i,ii);t+=mins(i)+10})});
     const dates=(S.courses||[]).filter(c=>!S.subs.some(s=>s.name===c.name));
     return `${dates.length?`<section><h2>When are your finals?</h2>${dates.map(c=>`<label>${esc(c.name)}<input type="date" min="${at(0)}" data-course="${esc(c.name)}"></label>`).join('')}</section>`:''}
     ${S.started?'<button data-act="start">Update covered topics</button><p></p>':`<section><h2>Ready to start?</h2><p>${S.subs.length?'Your plan counts from the day you press the button.':'Add your final dates first.'}</p><button data-act="start" ${S.subs.length?'':'disabled'}>Create plan</button></section>`}
@@ -242,7 +265,7 @@ function draw(){
   const v=views[location.hash.slice(1)]||views.home;
   main.innerHTML=(msg?`<p>${esc(msg)}</p>`:'')+v();
 }
-function route(){msg='';q('nav').classList.remove('open');if(S.token&&(S.planned!==at(0)||S.rules!==6)){S.rules=6;plan()}draw();if(S.token&&/board|groups/.test(location.hash))call('sync')}
+function route(){msg='';q('nav').classList.remove('open');if(S.token&&(S.planned!==at(0)||S.rules!==7)){S.rules=7;plan()}draw();if(S.token&&/board|groups/.test(location.hash))call('sync')}
 main.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target.elements,status=q('#status');status.textContent='Reading CMS...';
   try{
