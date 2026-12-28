@@ -77,7 +77,7 @@ const num=t=>+(clean(t).match(/\d+/)||[1e6])[0];
 // [pattern, estimated minutes, priority: 0 is most important]
 const TYPES=[[/quiz/i,45,5],[/\bfinal/i,120,7],[/mid[\s_-]?(term|sem)/i,120,6],[/home ?work|\bhw\b/i,75,3],[/assignment/i,90,4],[/work ?sheet|\bsheet/i,60,2],[/exercise|tutorial|practice/i,75,1],[/lecture|chapter/i,60,0],[/./,45,8]];
 const type=t=>TYPES.find(x=>x[0].test(t));
-const rank=i=>type(i.t)[2];
+const rank=i=>i.r??8;
 const meta=(s,i)=>(S.courses||[]).find(c=>c.name===s.name)?.meta?.[i.t]||{};
 const bare=t=>clean(t).replace(/\([^)]*\)|\[[^\]]*\]/g,' ').replace(/\b(vod|video|recording|lecture\s*(slides?|plus|notes)|lecture\s*\+|slides?|pdf)\b/gi,' ').replace(/\s+/g,' ').replace(/^[\s:+|_.–—-]+|[\s:+|_.–—-]+$/g,'');
 const lecNo=t=>+(clean(t).match(/\b(?:lectures?|lec|chapter|l)\s*#?\s*(\d+)/i)||[])[1]||0;
@@ -139,7 +139,7 @@ function relevant(all){
   const other=all.filter(i=>/pdf|slide|chapter|topic|unit|vod|video/i.test(i.t));
   return other.length?other:all;
 }
-const full=i=>i.min||type(i.t)[1];
+const full=i=>i.min||[60,75,60,75,90,45,120,120,45][rank(i)];
 const mins=i=>i.len||full(i);
 const items=()=>S.subs.flatMap(s=>s.items.filter(i=>!i.dup));
 const store=()=>{try{localStorage.setItem('planner',JSON.stringify(S))}catch(e){}};
@@ -165,14 +165,9 @@ function plan(){
   S.subs.forEach(s=>{
     s.items=relevant(s.items).filter(i=>!/\b(plan|syllabus|outline)\b/i.test(i.t));
     const T=topics(s);s.items.forEach(i=>i.dup=false);
-    T.forEach(g=>g.items.slice(1).forEach(i=>{i.dup=true;i.done=g.items[0].done;i.day=null}));
     const at_=new Map(s.items.map(i=>[i,position(s,i,T)]));
     s.items.forEach(i=>i.pos=at_.get(i));
-    s.items.forEach(i=>{const g=T[i.pos];
-      if(rank(i)!==0||!g?.items.length||T.some(t=>t.items.includes(i))||/summary|revision/i.test(i.t))return;
-      if((g.ns||[]).includes(lecNo(i.t))||/^(plus|lectures?)?$/i.test(bare(i.t).replace(PREFIX,''))){i.dup=true;i.day=null;i.done=g.items[0].done}
-    });
-    s.items.sort((a,b)=>at_.get(a)-at_.get(b)||rank(a)-rank(b)||num(a.t)-num(b.t));
+    s.items.sort((a,b)=>a.o-b.o);
     s.items.forEach(i=>{if(!i.done&&i.day&&i.day<now)i.carry=true});
   });
   // [keep revision day, time factor for important items, for the rest]: stop at the first that fits
@@ -184,7 +179,7 @@ function fit(cap,buffer,hi,lo,together){
   const now=at(0);
   const Q=S.subs.map(s=>{
     const todo=s.items.filter(i=>!i.done&&!i.dup),n=left(s.date);
-    todo.forEach(i=>{i.day=null;i.len=Math.min(full(i),Math.max(15,Math.round(full(i)*(type(i.t)[2]<3?hi:lo)/5)*5))});
+    todo.forEach(i=>{i.day=null;i.len=Math.min(full(i),Math.max(15,Math.round(full(i)*(rank(i)<3?hi:lo)/5)*5))});
     return {end:n<0?0:buffer&&n>2?n-1:Math.max(1,n),todo};
   });
   const work=x=>x.todo.reduce((a,i)=>a+mins(i),0);
@@ -279,7 +274,7 @@ function draw(){
   const v=views[location.hash.slice(1)]||views.home;
   main.innerHTML=(msg?`<p>${esc(msg)}</p>`:'')+v();
 }
-function route(){msg='';q('nav').classList.remove('open');if(S.token&&(S.planned!==at(0)||S.rules!==8)){S.rules=8;plan()}draw();if(S.token&&/board|groups/.test(location.hash))call('sync')}
+function route(){msg='';q('nav').classList.remove('open');if(S.token&&(S.planned!==at(0)||S.rules!==9)){S.rules=9;plan()}draw();if(S.token&&/board|groups/.test(location.hash))call('sync')}
 main.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target.elements,status=q('#status');status.textContent='Reading CMS...';
   try{
@@ -288,15 +283,15 @@ main.addEventListener('submit',async e=>{
     Object.assign(S,{token:d.token,name:d.name,gid:d.gid,user:d.user,rev:S.user===d.user?S.rev||0:0,sent:''});
     clearTimeout(timer);await cloud(false);clearTimeout(timer);
     S.courses=d.courses;
-    d.courses.forEach(c=>{const s=S.subs.find(x=>x.name===c.name);if(s)relevant(c.items.map(t=>({t,done:false}))).forEach(n=>{if(!s.items.some(i=>i.t===n.t)){s.items.push(n);S.planned=''}})});
+    d.courses.forEach(c=>{const s=S.subs.find(x=>x.name===c.name);if(s)rebuild(s,c)});
     msg='';save();history.replaceState(null,'','#home');route();
   }catch(err){status.textContent=err.message}
 });
 main.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
-  if(d.s!==undefined){const s=S.subs[d.s],i=s.items[d.i];i.done=t.checked;topics(s).find(g=>g.items.includes(i))?.items.forEach(x=>x.done=t.checked);if(t.checked){i.day=at(0);if(!S.ticks.includes(at(0)))S.ticks.push(at(0))}save();draw();call('sync');return}
+  if(d.s!==undefined){const s=S.subs[d.s],i=s.items[d.i];i.done=t.checked;if(t.checked){i.day=at(0);if(!S.ticks.includes(at(0)))S.ticks.push(at(0))}save();draw();call('sync');return}
   if(d.min){const [a,b]=d.min.split('.');S.subs[a].items[b].min=Math.max(10,+t.value||30);plan()}
-  else if(d.course&&t.value){const c=S.courses.find(c=>c.name===d.course);S.subs.push({name:c.name,date:t.value,items:c.items.map(x=>({t:x,done:false}))});plan()}
+  else if(d.course&&t.value){const c=S.courses.find(c=>c.name===d.course);S.subs.push({name:c.name,date:t.value,items:c.items.map(x=>({...x,done:false}))});plan()}
   else if(d.set){S[d.set]=d.set==='hours'?Math.min(7,Math.max(1,+t.value||7)):t.value.trim();save();if(d.set==='nick'){call('sync');return}plan()}
   else return;
   draw();
@@ -376,6 +371,20 @@ device.addEventListener?.('change',draw);
 function enter(){main.classList.remove('enter');void main.offsetWidth;main.classList.add('enter');
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.hash===(location.hash||'#home')));
   setTimeout(()=>main.classList.remove('enter'),800)}
+// the server sends each course already sorted into topics
+function topics(s){const G=[];[...s.items].sort((a,b)=>a.o-b.o).forEach(i=>{(G[i.p]=G[i.p]||{name:i.topic||bare(i.t),items:[]}).items.push(i)});return G.filter(Boolean)}
+function position(s,i){return i.p??0}
+function relevant(all){return all}
+function covers(s,i,T){const n=T.findIndex(g=>g.items.includes(i));return n<0?[]:[n]}
+function label(s,i){return i.topic||bare(i.t)}
+function describe(s,i){const r=rank(i),title=bare(i.t)||i.t;
+  const twins=s.items.some(o=>o!==i&&o.p===i.p&&rank(o)===r);
+  return {topic:r>=5?title:label(s,i),type:(TYPENAME[r]||'material')+(twins&&r<5?': '+title:'')}}
+function rebuild(s,c){const old=new Map(s.items.map(i=>[i.t+'|'+i.r,i])),looser=new Map(s.items.map(i=>[i.t,i]));
+  const next=c.items.map(x=>{const o=old.get(x.t+'|'+x.r)||(looser.get(x.t)?.r===undefined?looser.get(x.t):null);
+    return {...x,done:!!o?.done,day:o?.day,min:o?.min}});
+  const key=l=>l.map(i=>i.t+'|'+i.r+'|'+i.p).sort().join();
+  if(key(next)!==key(s.items))S.planned='';s.items=next}
 onhashchange=()=>{route();enter()};
 (async()=>{if(S.token)await cloud(false);route();enter()})();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.token)cloud(false)});

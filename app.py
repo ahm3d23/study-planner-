@@ -6,7 +6,7 @@ import requests
 from bs4 import BeautifulSoup
 from flask import Flask, jsonify, request
 from requests_ntlm import HttpNtlmAuth
-from scan import MID, scan
+from cms import outline
 
 BASE = "https://cms.guc.edu.eg/apps/student/"
 SKIP = re.compile(r"solution|model answer|announcement|grade", re.I)
@@ -69,7 +69,7 @@ def import_courses():
         r.raise_for_status()
         return BeautifulSoup(r.text, "html.parser")
 
-    courses, links = [], {}
+    courses = []
     try:
         front = page("HomePageStn.aspx")
         ids = set(re.findall(r"(?<![\d-])\d{2}-\d{4,5}(?![\d-])", front.get_text(" ")))
@@ -77,24 +77,15 @@ def import_courses():
             c = [td.get_text(" ", strip=True) for td in row.find_all("td")]
             if len(c) < 6 or not (c[4].isdigit() and c[5].isdigit()):
                 continue
-            items, extra = [], []
-            for card in page(f"CourseViewStn.aspx?id={c[4]}&sid={c[5]}").select(".card-body"):
-                box = card.select_one("div[id^=content]")
-                t = " ".join(box.get_text(" ", strip=True).split()) if box else ""
-                # midterm solutions are not tasks, but they show what the midterm covered
-                if not t or t in items or (SKIP.search(t) and not MID.search(t)):
-                    continue
-                (extra if SKIP.search(t) else items).append(t)
-                box = card if card.select_one("a[href]") or len(card.parent.select(".card-body")) > 1 else card.parent
-                a = box.select_one("a[href*='Uploads'], a[href$='.pdf']")
-                if a:
-                    links[t] = a["href"]
+            url = f"CourseViewStn.aspx?id={c[4]}&sid={c[5]}"
+            r = s.get(BASE + url, timeout=30)
+            r.raise_for_status()
+            items = outline(r.text, c[1])
             if items:
-                courses.append({"name": c[1], "items": items[::-1], "extra": extra})
+                courses.append({"name": c[1], "items": items})
     except requests.RequestException as e:
         wrong = getattr(e.response, "status_code", None) == 401
         return fail("Wrong username or password." if wrong else "Could not reach CMS.", 502)
-    scan(courses, links, (user + "@student.guc.edu.eg", d["password"]), BASE, db if URL else None)
     name = " ".join(w.capitalize() for w in user.split("."))
     token = secrets.token_urlsafe(32)
     if len(ids) != 1:
