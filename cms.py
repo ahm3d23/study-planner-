@@ -149,7 +149,9 @@ def outline(html, course=""):
         if c["kind"] == "lecture":
             continue
         n = num(r"practice assignment\s*(\d+)", c["title"])
-        if n is None or n not in topics:
+        if n not in topics:
+            n = num(r"\blec(?:ture)?\.?\s*(\d+)", c["title"])  # "Lecture 2 extra practice"
+        if n not in topics:
             s = num(r"(?:sheet|home-?work)\s*(\d+)", c["title"])
             week = sheet_week.get(s, c["week"])
             earlier = [k for k, t in topics.items() if t["week"] <= week]

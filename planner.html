@@ -72,7 +72,7 @@ const time12=v=>{v%=1440;const h=Math.floor(v/60);return (h%12||12)+':'+String(v
 const toMin=t=>t.split(':').reduce((h,x)=>h*60+ +x,0);
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const clean=t=>t.replace(/^\s*\d+\s*[-.):]\s*/,'');
-const code=n=>(n.match(/[A-Z]{3,5}\s?\d{3,4}/)||[n])[0];
+const code=n=>(n.match(/\|\s*([^|]+?)\s*\|/)||[])[1]||(n.match(/[A-Z]{3,5}[a-z]?\s?\d{3,4}/)||[n])[0];
 const num=t=>+(clean(t).match(/\d+/)||[1e6])[0];
 // [pattern, estimated minutes, priority: 0 is most important]
 const TYPES=[[/quiz/i,45,5],[/\bfinal/i,120,7],[/mid[\s_-]?(term|sem)/i,120,6],[/home ?work|\bhw\b/i,75,3],[/assignment/i,90,4],[/work ?sheet|\bsheet/i,60,2],[/exercise|tutorial|practice/i,75,1],[/lecture|chapter/i,60,0],[/./,45,8]];
@@ -391,7 +391,7 @@ function rebuild(s,c){const old=new Map(s.items.map(i=>[i.t+'|'+i.r,i])),looser=
   if(key(next)!==key(s.items))S.planned='';s.items=next}
 function workName(s,i){
   const t=bare(i.t)||i.t,r=rank(i),n=(t.match(/\d+(\.\d+)?/)||[''])[0],add=w=>n?w+' '+n:w;
-  if(r===1)return 'Exercises: '+label(s,i);
+  if(r>=1&&r<=4)return clean(i.t)+(/^lecture/i.test(clean(i.t))&&r===1?' (exercise)':'');
   if(r===5)return /sample|practice/i.test(t)?t.replace(/\s*-\s*/,' ').replace(/Sample/,'sample'):add('Quiz');
   if(r===6)return add('Midterm sample');
   if(r===7)return add('Final sample');
@@ -399,7 +399,8 @@ function workName(s,i){
   if(/revision sheet/i.test(t))return add('Revision sheet');
   if(r===3)return add('Homework');
   if(r===4)return add('Assignment');
-  return n?'Worksheet '+n:'Worksheet: '+t;
+  if(/work[\s-]*sheet/i.test(t)||/^sheet\b/i.test(t))return n?'Worksheet '+n:'Worksheet: '+t;
+  return t;
 }
 onhashchange=()=>{route();enter()};
 (async()=>{if(S.token)await cloud(false);route();enter()})();
