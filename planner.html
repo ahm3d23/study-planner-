@@ -248,7 +248,7 @@ const views={
       today+=`<small>${clock(t)}–${clock(t+mins(i))}</small>`+task(s,si,i,ii);t+=mins(i)+10})});
     const dates=(S.courses||[]).filter(c=>!S.subs.some(s=>s.name===c.name));
     return `${dates.length?`<section><h2>When are your finals?</h2>${dates.map(c=>`<label>${esc(c.name)}<input type="date" min="${at(0)}" data-course="${esc(c.name)}"></label>`).join('')}</section>`:''}
-    ${S.started?'<button data-act="start">Update covered topics</button><p></p>':`<section><h2>Ready to start?</h2><p>${S.subs.length?'Your plan counts from the day you press the button.':'Add your final dates first.'}</p><button data-act="start" ${S.subs.length?'':'disabled'}>Create plan</button></section>`}
+    ${S.started?'<button data-act="start">Update covered topics</button> <button data-act="redo">Redo plan</button><p></p>':`<section><h2>Ready to start?</h2><p>${S.subs.length?'Your plan counts from the day you press the button.':'Add your final dates first.'}</p><button data-act="start" ${S.subs.length?'':'disabled'}>Create plan</button></section>`}
     <section><button data-act="prev">Previous</button> <b>${first.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</b> <button data-act="next">Next</button><div id="cal">${cal}</div></section>
     <section><div><button data-act="back">‹ Previous day</button> <button data-act="today">Today</button> <button data-act="fwd">Next day ›</button></div><h2>${sel===at(0)?'Today':new Date(sel+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</h2><label>Start studying at</label><button data-act="time">${icon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')} ${time12(toMin(S.start||'10:00'))}</button><label>Hours per day (max 7)<input type="number" min="1" max="7" data-set="hours" value="${S.hours}"></label>${items().some(i=>i.day===sel&&!i.done&&i.len<full(i))?'<p><small>Some sessions are shortened so everything fits before your finals.</small></p>':''}${(sel===at(0)?today:today.replace(/type="checkbox"/g,'type="checkbox" disabled'))||'<p>Nothing scheduled.</p>'}</section>
     <section><h2>Subjects</h2>${S.subs.map((s,si)=>`<p>${esc(s.name)}: final ${s.date}${S.started&&s.items.some(i=>!i.done&&!i.day&&!i.dup)?`, ${s.items.filter(i=>!i.done&&!i.day&&!i.dup).length} items don’t fit in your hours`:''} <button data-act="remove" data-n="${si}">Remove</button></p>`).join('')}</section>`;
@@ -301,6 +301,10 @@ main.addEventListener('click',e=>{
   if(cell){sel=cell.dataset.day;draw();return}
   const {act,g,n,who}=e.target.dataset;if(!act)return;
   if(act==='time')openPicker();
+  else if(act==='redo'){const b=e.target;
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to erase ticks';return}
+    S.subs.forEach(s=>{delete s.covered;s.items.forEach(i=>{i.done=false;i.known=false;i.carry=false;i.day=null;delete i.min;delete i.len})});
+    delete S.started;sel=at(0);S.shift=0;plan();draw()}
   else if(act==='start')openTopics();
   else if(act==='back'||act==='fwd'||act==='today'){const d=new Date(sel+'T12:00');d.setDate(d.getDate()+(act==='fwd'?1:-1));sel=act==='today'?at(0):key(d);draw()}
   else if(act==='logout'){delete S.token;save();draw()}
