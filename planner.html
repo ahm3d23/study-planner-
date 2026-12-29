@@ -13354,11 +13354,6 @@ function LoginView({ mode, status, loading, onToggleTheme, onLogin, onEnterPrevi
 									disabled: loading,
 									className: "w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--gold)] hover:bg-[var(--gold-hover)] text-[var(--gold-ink)] font-semibold text-[15px] px-5 py-2.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap",
 									children: [loading ? "Reading CMS..." : "Log in with CMS", !loading && /* @__PURE__ */ import_jsx_runtime.jsx(ArrowRight, { className: "h-4 w-4" })]
-								}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
-									type: "button",
-									onClick: onEnterPreview,
-									className: "w-full inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--ink)] font-medium text-[14px] px-5 py-2.5 transition-colors cursor-pointer whitespace-nowrap",
-									children: "Open workspace preview"
 								})]
 							}),
 							status && /* @__PURE__ */ import_jsx_runtime.jsx("p", {
@@ -14669,6 +14664,10 @@ function loadStoredState() {
 		const raw = localStorage.getItem(STORAGE_KEY);
 		if (!raw) return DEFAULT_STATE;
 		const parsed = JSON.parse(raw);
+		if (parsed.mode === "local" || parsed.token === "local-preview" || parsed.isSample) {
+			localStorage.removeItem(STORAGE_KEY);
+			return DEFAULT_STATE;
+		}
 		return {
 			...DEFAULT_STATE,
 			...parsed,
@@ -14946,7 +14945,7 @@ function App() {
 			setSocial(null);
 			navigate("home");
 		} catch (err) {
-			setStatusMsg(err instanceof Error ? err.message : "Could not reach the CMS backend. Use \"Open workspace preview\" to explore the design locally.");
+			setStatusMsg(err instanceof Error ? err.message : "Could not reach the CMS backend.");
 		} finally {
 			setLoginLoading(false);
 		}
