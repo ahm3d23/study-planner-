@@ -14120,11 +14120,7 @@ function TopicsModal({ open, subjects, onClose, onSave }) {
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [
-		open,
-		subjects,
-		onClose
-	]);
+	}, [open]);
 	if (!open) return null;
 	const toggle = (si, ti) => {
 		setChecked((prev) => {
@@ -15145,6 +15141,7 @@ function App() {
 				const allCovered = has.length > 0 && has.every(Boolean);
 				const coveredNames = topics.filter((_, ti) => has[ti]).map((g) => g.name);
 				const coveredItemSet = new Set(topics.filter((_, ti) => has[ti]).flatMap((g) => g.items));
+				const unticked = new Set(topics.filter((g, ti) => !has[ti] && (s.covered?.includes(g.name) || g.items.every((i) => i.done))).flatMap((g) => g.items));
 				const items = s.items.map((i) => {
 					if (allCovered || itemRank(i) !== 7 && coveredItemSet.has(i)) return {
 						...i,
@@ -15153,7 +15150,7 @@ function App() {
 						carry: false,
 						day: null
 					};
-					if (i.known) return {
+					if (i.known || unticked.has(i)) return {
 						...i,
 						done: false,
 						known: false,
