@@ -11815,10 +11815,12 @@ function bareTitle(t) {
 	return cleanTitle(t).replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/\b(vod|video|recording|lecture\s*(slides?|plus|notes)|lecture\s*\+|slides?|pdf)\b/gi, " ").replace(/\s+/g, " ").replace(/^[\s:+|_.–—-]+|[\s:+|_.–—-]+$/g, "");
 }
 function courseCode(name) {
-	return (name.match(/\|\s*([^|]+?)\s*\|/) || [])[1] || (name.match(/[A-Z]{3,5}[a-z]?\s?\d{3,4}/) || [name])[0];
+	const value = typeof name === "string" ? name : "Course";
+	return (value.match(/\\|\\s*([^|]+?)\\s*\\|/) || [])[1] || (value.match(/[A-Z]{3,5}[a-z]?\\s?\\d{3,4}/) || [value])[0];
 }
 function courseDisplayName(name) {
-	return name.replace(/\|\s*[^|]+\s*\|/g, "").trim() || name;
+	const value = typeof name === "string" ? name : "Course";
+	return value.replace(/\\|\\s*[^|]+\\s*\\|/g, "").trim() || value;
 }
 function itemRank(i) {
 	return i.r ?? 8;
@@ -11830,15 +11832,21 @@ function itemMinutes(i) {
 	return i.len || itemFullMinutes(i);
 }
 function getTopics(s) {
+	// Older/imported plans can contain an absent or malformed items field.
+	// Treat that as an empty outline rather than crashing the whole React tree.
+	const items = Array.isArray(s?.items) ? s.items.filter((i) => i && typeof i === "object") : [];
 	const groups = {};
-	[...s.items].sort((a, b) => a.o - b.o).forEach((i) => {
-		if (!groups[i.p]) groups[i.p] = {
-			name: i.topic || bareTitle(i.t),
+	items.slice().sort((a, b) => (Number(a.o) || 0) - (Number(b.o) || 0)).forEach((i, index) => {
+		const rawPosition = Number(i.p);
+		const position = Number.isFinite(rawPosition) ? rawPosition : index;
+		const key = String(position);
+		if (!groups[key]) groups[key] = {
+			name: typeof i.topic === "string" && i.topic.trim() ? i.topic : bareTitle(typeof i.t === "string" ? i.t : "") || "Untitled topic",
 			items: []
 		};
-		groups[i.p].items.push(i);
+		groups[key].items.push(i);
 	});
-	return Object.keys(groups).map(Number).sort((a, b) => a - b).map((k) => groups[k]);
+	return Object.keys(groups).sort((a, b) => Number(a) - Number(b)).map((k) => groups[k]);
 }
 function describeItem(s, i) {
 	const r = itemRank(i);
@@ -14107,10 +14115,12 @@ function TimePickerModal({ open, value, onClose, onSave }) {
 // src/components/TopicsModal.tsx
 function TopicsModal({ open, subjects, onClose, onSave }) {
 	const [checked, setChecked] = import_react.useState({});
+	const safeSubjects = Array.isArray(subjects) ? subjects : [];
 	import_react.useEffect(() => {
 		if (!open) return;
 		const initial = {};
-		subjects.forEach((s, si) => {
+		safeSubjects.forEach((s, si) => {
+			if (!s || typeof s !== "object") return;
 			const topics = getTopics(s);
 			initial[si] = topics.map((g) => !!s.covered?.includes(g.name) || g.items.length > 0 && g.items.every((i) => i.done));
 		});
@@ -14160,7 +14170,8 @@ function TopicsModal({ open, subjects, onClose, onSave }) {
 				}),
 				/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 					className: "flex-1 overflow-y-auto px-5 py-4 space-y-6",
-					children: subjects.map((s, si) => {
+					children: safeSubjects.map((s, si) => {
+						if (!s || typeof s !== "object") return null;
 						const topics = getTopics(s);
 						return /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("h3", {
 							className: "text-[14px] font-semibold text-[var(--ink)] mb-2",
