@@ -13254,36 +13254,7 @@ var PREVIEW_ROWS = [
 		done: false
 	}
 ];
-function savedPreview(s) {
-	if (!s || !s.user || !s.name) return null;
-	const today = dateAtOffset(0), subs = s.subs || [];
-	const code = (n) => (n.match(/\|\s*([^|]+?)\s*\|/) || [])[1] || n;
-	const types = ["Lecture slides", "Exercise", "Worksheet", "Homework", "Assignment", "Quiz", "Midterm sample", "Final sample"];
-	const [h, m] = (s.start || "10:00").split(":").map(Number);
-	let t = h * 60 + m, total = 0;
-	const rows = [], all = subs.flatMap((x) => x.items.filter((i) => !i.dup));
-	subs.forEach((x) => x.items.forEach((i) => {
-		if (i.day !== today || i.dup) return;
-		const len = i.len || i.min || [60, 75, 60, 75, 90, 45, 120, 120][i.r] || 45;
-		rows.push({ time: formatTime12(t) + " – " + formatTime12(t + len), code: code(x.name), title: !i.r && i.topic ? i.topic : i.t, meta: (types[i.r] || "Material") + " · " + len + " min", done: !!i.done });
-		t += len + 10;
-		total += len;
-	}));
-	const next = subs.filter((x) => x.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
-	const days = next && Math.round((new Date(next.date + "T12:00") - new Date(today + "T12:00")) / 864e5);
-	const pct = all.length ? Math.round(100 * all.filter((i) => i.done).length / all.length) : 0;
-	return {
-		rows,
-		pct: pct + "%",
-		cap: Math.min(7, s.hours || 7) + "h",
-		streak: getStreak(s.ticks || []) + " days",
-		summary: pct + "% done · " + rows.length + " sessions today · " + Math.floor(total / 60) + "h " + total % 60 + "m",
-		final: next ? code(next.name) + " · " + (days ? days + " days" : "today") : "No date set",
-		hello: "Welcome back, " + s.name + (s.gid ? " - " + s.gid : "")
-	};
-}
-function LoginView({ mode, status, loading, onToggleTheme, onLogin, saved }) {
-	const view = savedPreview(saved);
+function LoginView({ mode, status, loading, onToggleTheme, onLogin, onEnterPreview }) {
 	const [user, setUser] = import_react.useState("");
 	const [password, setPassword] = import_react.useState("");
 	const [showPass, setShowPass] = import_react.useState(false);
@@ -13314,10 +13285,6 @@ function LoginView({ mode, status, loading, onToggleTheme, onLogin, saved }) {
 			children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 				className: "lg:col-span-5 w-full max-w-[420px] mx-auto lg:mx-0",
 				children: [
-					view && /* @__PURE__ */ import_jsx_runtime.jsx("p", {
-						className: "text-[18px] font-bold text-[var(--ink)] mb-3",
-						children: view.hello
-					}),
 					/* @__PURE__ */ import_jsx_runtime.jsx("p", {
 						className: "text-[13px] font-medium text-[var(--crimson)] mb-3",
 						children: "German University in Cairo · Student tool"
@@ -13387,6 +13354,11 @@ function LoginView({ mode, status, loading, onToggleTheme, onLogin, saved }) {
 									disabled: loading,
 									className: "w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--gold)] hover:bg-[var(--gold-hover)] text-[var(--gold-ink)] font-semibold text-[15px] px-5 py-2.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap",
 									children: [loading ? "Reading CMS..." : "Log in with CMS", !loading && /* @__PURE__ */ import_jsx_runtime.jsx(ArrowRight, { className: "h-4 w-4" })]
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+									type: "button",
+									onClick: onEnterPreview,
+									className: "w-full inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--ink)] font-medium text-[14px] px-5 py-2.5 transition-colors cursor-pointer whitespace-nowrap",
+									children: "Open workspace preview"
 								})]
 							}),
 							status && /* @__PURE__ */ import_jsx_runtime.jsx("p", {
@@ -13403,14 +13375,7 @@ function LoginView({ mode, status, loading, onToggleTheme, onLogin, saved }) {
 				]
 			}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 				className: "lg:col-span-7 hidden sm:block",
-				style: { position: "relative" },
-				children: [!view && /* @__PURE__ */ import_jsx_runtime.jsx("p", {
-					className: "text-[16px] font-semibold text-[var(--ink)]",
-					style: { position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1 },
-					children: "Log in to preview"
-				}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-					style: view ? void 0 : { filter: "blur(7px)", userSelect: "none", pointerEvents: "none" },
-					"aria-hidden": view ? void 0 : "true",
+				children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 					className: "rounded-xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden",
 					children: [
 						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
@@ -13420,7 +13385,7 @@ function LoginView({ mode, status, loading, onToggleTheme, onLogin, saved }) {
 								children: "Today's schedule"
 							}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 								className: "text-[16px] font-semibold text-[var(--ink)]",
-								children: view ? view.summary : "3 sessions · 3h 30m planned"
+								children: "3 sessions · 3h 30m planned"
 							})] }), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 								className: "text-right font-mono tabular-nums",
 								children: [/* @__PURE__ */ import_jsx_runtime.jsx("p", {
@@ -13428,13 +13393,13 @@ function LoginView({ mode, status, loading, onToggleTheme, onLogin, saved }) {
 									children: "Nearest final"
 								}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "text-[14px] font-medium text-[var(--crimson)]",
-									children: view ? view.final : "PHYS101 · 8 days"
+									children: "PHYS101 · 8 days"
 								})]
 							})]
 						}),
 						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 							className: "divide-y divide-[var(--line)]",
-							children: (view ? view.rows : PREVIEW_ROWS).map((row) => /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							children: PREVIEW_ROWS.map((row) => /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 								className: "px-6 py-4 flex items-center justify-between gap-4",
 								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 									className: "flex items-start gap-4 min-w-0",
@@ -13469,26 +13434,26 @@ function LoginView({ mode, status, loading, onToggleTheme, onLogin, saved }) {
 									children: "Overall progress"
 								}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "font-mono tabular-nums text-[18px] font-semibold text-[var(--ink)] mt-0.5",
-									children: view ? view.pct : "32%"
+									children: "32%"
 								})] }),
 								/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "text-[12px] text-[var(--ink-muted)]",
 									children: "Daily cap"
 								}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "font-mono tabular-nums text-[18px] font-semibold text-[var(--ink)] mt-0.5",
-									children: view ? view.cap : "5h 00m"
+									children: "5h 00m"
 								})] }),
 								/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "text-[12px] text-[var(--ink-muted)]",
 									children: "Active streak"
 								}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "font-mono tabular-nums text-[18px] font-semibold text-[var(--ink)] mt-0.5",
-									children: view ? view.streak : "4 days"
+									children: "4 days"
 								})] })
 							]
 						})
 					]
-				})]
+				})
 			})]
 		})]
 	});
@@ -14120,7 +14085,11 @@ function TopicsModal({ open, subjects, onClose, onSave }) {
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [open]);
+	}, [
+		open,
+		subjects,
+		onClose
+	]);
 	if (!open) return null;
 	const toggle = (si, ti) => {
 		setChecked((prev) => {
@@ -14700,10 +14669,6 @@ function loadStoredState() {
 		const raw = localStorage.getItem(STORAGE_KEY);
 		if (!raw) return DEFAULT_STATE;
 		const parsed = JSON.parse(raw);
-		if (parsed.mode === "local" || parsed.token === "local-preview" || parsed.isSample) {
-			localStorage.removeItem(STORAGE_KEY);
-			return DEFAULT_STATE;
-		}
 		return {
 			...DEFAULT_STATE,
 			...parsed,
@@ -14981,7 +14946,7 @@ function App() {
 			setSocial(null);
 			navigate("home");
 		} catch (err) {
-			setStatusMsg(err instanceof Error ? err.message : "Could not reach the CMS backend.");
+			setStatusMsg(err instanceof Error ? err.message : "Could not reach the CMS backend. Use \"Open workspace preview\" to explore the design locally.");
 		} finally {
 			setLoginLoading(false);
 		}
@@ -15141,7 +15106,6 @@ function App() {
 				const allCovered = has.length > 0 && has.every(Boolean);
 				const coveredNames = topics.filter((_, ti) => has[ti]).map((g) => g.name);
 				const coveredItemSet = new Set(topics.filter((_, ti) => has[ti]).flatMap((g) => g.items));
-				const unticked = new Set(topics.filter((g, ti) => !has[ti] && (s.covered?.includes(g.name) || g.items.every((i) => i.done))).flatMap((g) => g.items));
 				const items = s.items.map((i) => {
 					if (allCovered || itemRank(i) !== 7 && coveredItemSet.has(i)) return {
 						...i,
@@ -15150,7 +15114,7 @@ function App() {
 						carry: false,
 						day: null
 					};
-					if (i.known || unticked.has(i)) return {
+					if (i.known) return {
 						...i,
 						done: false,
 						known: false,
@@ -15179,7 +15143,7 @@ function App() {
 		loading: loginLoading,
 		onToggleTheme: handleToggleTheme,
 		onLogin: handleLogin,
-		saved: state
+		onEnterPreview: handleEnterPreview
 	});
 	return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ import_jsx_runtime.jsxs(AppShell, {
