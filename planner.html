@@ -13254,7 +13254,36 @@ var PREVIEW_ROWS = [
 		done: false
 	}
 ];
-function LoginView({ mode, status, loading, onToggleTheme, onLogin, onEnterPreview }) {
+function savedPreview(s) {
+	if (!s || !s.user || !s.name) return null;
+	const today = dateAtOffset(0), subs = s.subs || [];
+	const code = (n) => (n.match(/\|\s*([^|]+?)\s*\|/) || [])[1] || n;
+	const types = ["Lecture slides", "Exercise", "Worksheet", "Homework", "Assignment", "Quiz", "Midterm sample", "Final sample"];
+	const [h, m] = (s.start || "10:00").split(":").map(Number);
+	let t = h * 60 + m, total = 0;
+	const rows = [], all = subs.flatMap((x) => x.items.filter((i) => !i.dup));
+	subs.forEach((x) => x.items.forEach((i) => {
+		if (i.day !== today || i.dup) return;
+		const len = i.len || i.min || [60, 75, 60, 75, 90, 45, 120, 120][i.r] || 45;
+		rows.push({ time: formatTime12(t) + " – " + formatTime12(t + len), code: code(x.name), title: !i.r && i.topic ? i.topic : i.t, meta: (types[i.r] || "Material") + " · " + len + " min", done: !!i.done });
+		t += len + 10;
+		total += len;
+	}));
+	const next = subs.filter((x) => x.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
+	const days = next && Math.round((new Date(next.date + "T12:00") - new Date(today + "T12:00")) / 864e5);
+	const pct = all.length ? Math.round(100 * all.filter((i) => i.done).length / all.length) : 0;
+	return {
+		rows,
+		pct: pct + "%",
+		cap: Math.min(7, s.hours || 7) + "h",
+		streak: getStreak(s.ticks || []) + " days",
+		summary: pct + "% done · " + rows.length + " sessions today · " + Math.floor(total / 60) + "h " + total % 60 + "m",
+		final: next ? code(next.name) + " · " + (days ? days + " days" : "today") : "No date set",
+		hello: "Welcome back, " + s.name + (s.gid ? " - " + s.gid : "")
+	};
+}
+function LoginView({ mode, status, loading, onToggleTheme, onLogin, saved }) {
+	const view = savedPreview(saved);
 	const [user, setUser] = import_react.useState("");
 	const [password, setPassword] = import_react.useState("");
 	const [showPass, setShowPass] = import_react.useState(false);
@@ -13285,6 +13314,10 @@ function LoginView({ mode, status, loading, onToggleTheme, onLogin, onEnterPrevi
 			children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 				className: "lg:col-span-5 w-full max-w-[420px] mx-auto lg:mx-0",
 				children: [
+					view && /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+						className: "text-[18px] font-bold text-[var(--ink)] mb-3",
+						children: view.hello
+					}),
 					/* @__PURE__ */ import_jsx_runtime.jsx("p", {
 						className: "text-[13px] font-medium text-[var(--crimson)] mb-3",
 						children: "German University in Cairo · Student tool"
@@ -13370,7 +13403,14 @@ function LoginView({ mode, status, loading, onToggleTheme, onLogin, onEnterPrevi
 				]
 			}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 				className: "lg:col-span-7 hidden sm:block",
-				children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				style: { position: "relative" },
+				children: [!view && /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+					className: "text-[16px] font-semibold text-[var(--ink)]",
+					style: { position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1 },
+					children: "Log in to preview"
+				}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					style: view ? void 0 : { filter: "blur(7px)", userSelect: "none", pointerEvents: "none" },
+					"aria-hidden": view ? void 0 : "true",
 					className: "rounded-xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden",
 					children: [
 						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
@@ -13380,7 +13420,7 @@ function LoginView({ mode, status, loading, onToggleTheme, onLogin, onEnterPrevi
 								children: "Today's schedule"
 							}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 								className: "text-[16px] font-semibold text-[var(--ink)]",
-								children: "3 sessions · 3h 30m planned"
+								children: view ? view.summary : "3 sessions · 3h 30m planned"
 							})] }), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 								className: "text-right font-mono tabular-nums",
 								children: [/* @__PURE__ */ import_jsx_runtime.jsx("p", {
@@ -13388,13 +13428,13 @@ function LoginView({ mode, status, loading, onToggleTheme, onLogin, onEnterPrevi
 									children: "Nearest final"
 								}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "text-[14px] font-medium text-[var(--crimson)]",
-									children: "PHYS101 · 8 days"
+									children: view ? view.final : "PHYS101 · 8 days"
 								})]
 							})]
 						}),
 						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 							className: "divide-y divide-[var(--line)]",
-							children: PREVIEW_ROWS.map((row) => /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							children: (view ? view.rows : PREVIEW_ROWS).map((row) => /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 								className: "px-6 py-4 flex items-center justify-between gap-4",
 								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 									className: "flex items-start gap-4 min-w-0",
@@ -13429,26 +13469,26 @@ function LoginView({ mode, status, loading, onToggleTheme, onLogin, onEnterPrevi
 									children: "Overall progress"
 								}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "font-mono tabular-nums text-[18px] font-semibold text-[var(--ink)] mt-0.5",
-									children: "32%"
+									children: view ? view.pct : "32%"
 								})] }),
 								/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "text-[12px] text-[var(--ink-muted)]",
 									children: "Daily cap"
 								}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "font-mono tabular-nums text-[18px] font-semibold text-[var(--ink)] mt-0.5",
-									children: "5h 00m"
+									children: view ? view.cap : "5h 00m"
 								})] }),
 								/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "text-[12px] text-[var(--ink-muted)]",
 									children: "Active streak"
 								}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "font-mono tabular-nums text-[18px] font-semibold text-[var(--ink)] mt-0.5",
-									children: "4 days"
+									children: view ? view.streak : "4 days"
 								})] })
 							]
 						})
 					]
-				})
+				})]
 			})]
 		})]
 	});
@@ -15142,7 +15182,7 @@ function App() {
 		loading: loginLoading,
 		onToggleTheme: handleToggleTheme,
 		onLogin: handleLogin,
-		onEnterPreview: handleEnterPreview
+		saved: state
 	});
 	return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ import_jsx_runtime.jsxs(AppShell, {
