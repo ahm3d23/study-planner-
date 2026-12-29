@@ -104,128 +104,18 @@ def import_courses():
 
 @app.post("/plan")
 def saved_plan():
-    """Revision-checked, atomic cloud sync with automatic rolling backups."""
     if not URL:
         return fail("The database is not set up yet.", 503)
-    d = request.get_json(silent=True) or {}
-    token = str(d.get("token", ""))
-    user = db("GET", "t:" + token) if token else None
+    d = request.get_json()
+    user = db("GET", "t:" + str(d.get("token")))
     if not user:
         return fail("Please log in again.", 401)
-    plan_key, backup_key = "plan:" + user, "backups:" + user
-    try:
-        raw = db("GET", plan_key)
-        stored = json.loads(raw) if raw else {"rev": 0, "plan": None}
-    except (ValueError, TypeError):
-        return fail("Your cloud plan is unreadable. Contact support before overwriting it.", 500)
-    if d.get("plan") is None:
-        return jsonify(stored)
-    if not isinstance(d.get("plan"), dict):
-        return fail("Plan must be a JSON object.")
-    if not isinstance(d.get("rev"), int) or d["rev"] < 0:
-        return fail("Invalid plan revision.")
-    encoded = json.dumps(d["plan"], separators=(",", ":"))
-    # Lua makes the revision check, previous-version backup, and write one atomic operation.
-    script = r"""local raw = redis.call('GET', KEYS[1])
-local current = {rev=0, plan=cjson.null}
-if raw then current = cjson.decode(raw) end
-if tonumber(current.rev or 0) ~= tonumber(ARGV[1]) then
-  return cjson.encode({conflict=true, stored=current})
-end
-if current.plan ~= cjson.null and current.plan ~= nil then
-  redis.call('LPUSH', KEYS[2], cjson.encode({rev=current.rev, plan=current.plan, savedAt=ARGV[3]}))
-  redis.call('LTRIM', KEYS[2], 0, 4)
-end
-local next = {rev=tonumber(current.rev or 0)+1, plan=cjson.decode(ARGV[2])}
-redis.call('SET', KEYS[1], cjson.encode(next))
-return cjson.encode({conflict=false, rev=next.rev})"""
-    try:
-        result = db("EVAL", script, 2, plan_key, backup_key, d["rev"], encoded, str(int(time.time())))
-        outcome = json.loads(result) if isinstance(result, str) else result
-    except (requests.RequestException, ValueError, TypeError, KeyError):
-        return fail("Cloud sync failed. Your local changes are still saved in this browser.", 503)
-    if outcome.get("conflict"):
-        return jsonify(outcome["stored"])
-    return jsonify(rev=outcome["rev"])
-
-
-@app.post("/api/analytics")
-def analytics():
-    if not URL:
-        return fail("The database is not set up yet.", 503)
-    d = request.get_json(silent=True) or {}
-    user = db("GET", "t:" + str(d.get("token", "")))
-    if not user:
-        return fail("Please log in again.", 401)
-    try:
-        saved = json.loads(db("GET", "plan:" + user) or '{"rev":0,"plan":null}')
-        plan = saved.get("plan") or {}
-    except (ValueError, TypeError):
-        return fail("Cloud plan data is unreadable.", 500)
-    subs = plan.get("subs") if isinstance(plan.get("subs"), list) else []
-    total = completed = 0
-    subject_stats = []
-    for sub in subs:
-        items = [i for i in (sub.get("items") or []) if isinstance(i, dict) and not i.get("dup")]
-        done = sum(bool(i.get("done")) for i in items)
-        total += len(items)
-        completed += done
-        subject_stats.append({"name": str(sub.get("name", "Subject"))[:100], "total": len(items), "completed": done,
-                              "percent": round(done * 100 / len(items)) if items else 0})
-    ticks = plan.get("ticks") if isinstance(plan.get("ticks"), list) else []
-    days = sorted({str(x) for x in ticks if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(x))})[-90:]
-    return jsonify(revision=saved.get("rev", 0), total=total, completed=completed,
-                   percent=round(completed * 100 / total) if total else 0,
-                   active_days=len(days), activity_days=days, subjects=subject_stats)
-
-
-@app.post("/api/backup")
-def backups():
-    if not URL:
-        return fail("The database is not set up yet.", 503)
-    d = request.get_json(silent=True) or {}
-    user = db("GET", "t:" + str(d.get("token", "")))
-    if not user:
-        return fail("Please log in again.", 401)
-    plan_key, backup_key = "plan:" + user, "backups:" + user
-    op = d.get("op", "export")
-    if op == "export":
-        raw = db("GET", plan_key)
-        saved = json.loads(raw) if raw else {"rev": 0, "plan": None}
-        return jsonify(backup={"app": "Finals Planner", "version": 1, "exportedAt": int(time.time()),
-                               "revision": saved.get("rev", 0), "plan": saved.get("plan")})
-    if op == "list":
-        entries = db("LRANGE", backup_key, 0, 4) or []
-        return jsonify(backups=[json.loads(x) for x in entries])
-    if op == "restore":
-        backup = d.get("backup")
-        if not isinstance(backup, dict) or backup.get("app") != "Finals Planner" or not isinstance(backup.get("plan"), dict):
-            return fail("Invalid Finals Planner backup file.")
-        if not isinstance(d.get("rev"), int) or d["rev"] < 0:
-            return fail("Invalid plan revision.")
-        restore_script = r"""local raw = redis.call('GET', KEYS[1])
-local current = {rev=0, plan=cjson.null}
-if raw then current = cjson.decode(raw) end
-if tonumber(current.rev or 0) ~= tonumber(ARGV[1]) then
-  return cjson.encode({conflict=true, stored=current})
-end
-if current.plan ~= cjson.null and current.plan ~= nil then
-  redis.call('LPUSH', KEYS[2], cjson.encode({rev=current.rev, plan=current.plan, savedAt=ARGV[3]}))
-  redis.call('LTRIM', KEYS[2], 0, 4)
-end
-local restored = {rev=tonumber(current.rev or 0)+1, plan=cjson.decode(ARGV[2])}
-redis.call('SET', KEYS[1], cjson.encode(restored))
-return cjson.encode({conflict=false, rev=restored.rev})"""
-        try:
-            result = db("EVAL", restore_script, 2, plan_key, backup_key, d["rev"],
-                        json.dumps(backup["plan"], separators=(",", ":")), str(int(time.time())))
-            outcome = json.loads(result) if isinstance(result, str) else result
-        except (requests.RequestException, ValueError, TypeError, KeyError):
-            return fail("Cloud restore failed. Your current plan was not intentionally overwritten.", 503)
-        if outcome.get("conflict"):
-            return jsonify(conflict=True, stored=outcome["stored"]), 409
-        return jsonify(ok=True, rev=outcome["rev"])
-    return fail("Unknown backup operation.")
+    stored = json.loads(db("GET", "plan:" + user) or '{"rev": 0, "plan": null}')
+    if d.get("plan") is None or d.get("rev") != stored["rev"]:
+        return jsonify(stored)  # load, or this device is out of date
+    rev = stored["rev"] + 1
+    db("SET", "plan:" + user, json.dumps({"rev": rev, "plan": d["plan"]}))
+    return jsonify(rev=rev)
 
 
 @app.post("/api/<action>")

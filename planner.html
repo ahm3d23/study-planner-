@@ -11815,10 +11815,12 @@ function bareTitle(t) {
 	return cleanTitle(t).replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/\b(vod|video|recording|lecture\s*(slides?|plus|notes)|lecture\s*\+|slides?|pdf)\b/gi, " ").replace(/\s+/g, " ").replace(/^[\s:+|_.–—-]+|[\s:+|_.–—-]+$/g, "");
 }
 function courseCode(name) {
-	return (name.match(/\|\s*([^|]+?)\s*\|/) || [])[1] || (name.match(/[A-Z]{3,5}[a-z]?\s?\d{3,4}/) || [name])[0];
+	const value = typeof name === "string" ? name : "Course";
+	return (value.match(/\\|\\s*([^|]+?)\\s*\\|/) || [])[1] || (value.match(/[A-Z]{3,5}[a-z]?\\s?\\d{3,4}/) || [value])[0];
 }
 function courseDisplayName(name) {
-	return name.replace(/\|\s*[^|]+\s*\|/g, "").trim() || name;
+	const value = typeof name === "string" ? name : "Course";
+	return value.replace(/\\|\\s*[^|]+\\s*\\|/g, "").trim() || value;
 }
 function itemRank(i) {
 	return i.r ?? 8;
@@ -11830,16 +11832,21 @@ function itemMinutes(i) {
 	return i.len || itemFullMinutes(i);
 }
 function getTopics(s) {
+	// Older/imported plans can contain an absent or malformed items field.
+	// Treat that as an empty outline rather than crashing the whole React tree.
+	const items = Array.isArray(s?.items) ? s.items.filter((i) => i && typeof i === "object") : [];
 	const groups = {};
-	const safeItems = Array.isArray(s?.items) ? s.items.filter((i) => i && typeof i === "object") : [];
-	[...safeItems].sort((a, b) => (a.o ?? 0) - (b.o ?? 0)).forEach((i) => {
-		if (!groups[i.p]) groups[i.p] = {
-			name: i.topic || bareTitle(i.t),
+	items.slice().sort((a, b) => (Number(a.o) || 0) - (Number(b.o) || 0)).forEach((i, index) => {
+		const rawPosition = Number(i.p);
+		const position = Number.isFinite(rawPosition) ? rawPosition : index;
+		const key = String(position);
+		if (!groups[key]) groups[key] = {
+			name: typeof i.topic === "string" && i.topic.trim() ? i.topic : bareTitle(typeof i.t === "string" ? i.t : "") || "Untitled topic",
 			items: []
 		};
-		groups[i.p].items.push(i);
+		groups[key].items.push(i);
 	});
-	return Object.keys(groups).map(Number).sort((a, b) => a - b).map((k) => groups[k]);
+	return Object.keys(groups).sort((a, b) => Number(a) - Number(b)).map((k) => groups[k]);
 }
 function describeItem(s, i) {
 	const r = itemRank(i);
@@ -14108,10 +14115,12 @@ function TimePickerModal({ open, value, onClose, onSave }) {
 // src/components/TopicsModal.tsx
 function TopicsModal({ open, subjects, onClose, onSave }) {
 	const [checked, setChecked] = import_react.useState({});
+	const safeSubjects = Array.isArray(subjects) ? subjects : [];
 	import_react.useEffect(() => {
 		if (!open) return;
 		const initial = {};
-		(Array.isArray(subjects) ? subjects : []).forEach((s, si) => {
+		safeSubjects.forEach((s, si) => {
+			if (!s || typeof s !== "object") return;
 			const topics = getTopics(s);
 			initial[si] = topics.map((g) => !!s.covered?.includes(g.name) || g.items.length > 0 && g.items.every((i) => i.done));
 		});
@@ -14161,7 +14170,8 @@ function TopicsModal({ open, subjects, onClose, onSave }) {
 				}),
 				/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 					className: "flex-1 overflow-y-auto px-5 py-4 space-y-6",
-					children: subjects.map((s, si) => {
+					children: safeSubjects.map((s, si) => {
+						if (!s || typeof s !== "object") return null;
 						const topics = getTopics(s);
 						return /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("h3", {
 							className: "text-[14px] font-semibold text-[var(--ink)] mb-2",
@@ -17415,152 +17425,6 @@ input[type="checkbox"].planner-check:focus-visible, button:focus-visible, a:focu
   </head>
   <body>
     <div id="root"></div>
-  
-<style id="planner-plus-style">
-#planner-plus-launch{position:fixed;right:20px;bottom:20px;z-index:9998;border:1px solid var(--line,#333);border-radius:999px;background:var(--gold,#d8b66a);color:var(--gold-ink,#171717);font:700 13px/1.2 inherit;padding:13px 17px;box-shadow:0 8px 28px #0003;cursor:pointer}
-#planner-plus-backdrop{position:fixed;inset:0;z-index:9999;background:#05070bcc;backdrop-filter:blur(5px);display:none;align-items:center;justify-content:center;padding:16px}
-#planner-plus-panel{width:min(900px,100%);max-height:min(88vh,850px);overflow:auto;border:1px solid var(--line,#444);border-radius:20px;background:var(--surface,#151515);color:var(--ink,#eee);box-shadow:0 24px 80px #0008;padding:22px}
-#planner-plus-panel *{box-sizing:border-box}
-.pp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
-.pp-title{font-size:22px;font-weight:800;letter-spacing:-.03em}
-.pp-muted{color:var(--ink-muted,#999);font-size:12px}
-.pp-close,.pp-btn,.pp-tab{border:1px solid var(--line,#444);border-radius:10px;background:var(--surface-subtle,#222);color:var(--ink,#eee);padding:9px 12px;cursor:pointer;font:600 13px inherit}
-.pp-btn.primary{background:var(--gold,#d8b66a);color:var(--gold-ink,#111);border-color:transparent}
-.pp-tabs{display:flex;gap:7px;overflow:auto;padding-bottom:12px;margin-bottom:16px}
-.pp-tab[aria-selected=true]{background:var(--gold,#d8b66a);color:var(--gold-ink,#111);border-color:transparent}
-.pp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.pp-card{border:1px solid var(--line,#444);border-radius:14px;padding:15px;background:var(--surface-subtle,#202020);min-width:0}
-.pp-card h3{font-size:14px;font-weight:750;margin:0 0 8px}
-.pp-card p{font-size:12px;color:var(--ink-muted,#aaa);margin:4px 0}
-.pp-big{font-size:28px;font-weight:800;letter-spacing:-.04em}
-.pp-bar{height:7px;background:#8883;border-radius:99px;overflow:hidden;margin-top:8px}
-.pp-bar>i{display:block;height:100%;background:var(--gold,#d8b66a);border-radius:99px}
-.pp-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line,#444)}
-.pp-row:last-child{border-bottom:0}
-.pp-input{width:100%;border:1px solid var(--line,#555);border-radius:9px;padding:9px;background:var(--surface,#111);color:var(--ink,#eee);margin:5px 0 10px}
-.pp-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.pp-note{border-radius:10px;padding:10px;background:#d8b66a18;color:var(--ink,#eee);font-size:12px;margin-top:10px}
-@media(max-width:620px){#planner-plus-launch{right:12px;bottom:12px;padding:12px 14px}#planner-plus-panel{padding:15px;max-height:94vh}.pp-grid{grid-template-columns:1fr}.pp-title{font-size:19px}}
-</style>
-<button id="planner-plus-launch" type="button">✦ Planner tools</button>
-<div id="planner-plus-backdrop" role="dialog" aria-modal="true" aria-label="Planner tools">
- <section id="planner-plus-panel">
-  <div class="pp-head"><div><div class="pp-title">Planner toolkit</div><div class="pp-muted">Smarter planning, insights and backups</div></div><button class="pp-close" id="pp-close" type="button">✕</button></div>
-  <nav class="pp-tabs" aria-label="Planner tools tabs">
-   <button class="pp-tab" data-tab="overview" aria-selected="true">Overview</button>
-   <button class="pp-tab" data-tab="schedule" aria-selected="false">Smart schedule</button>
-   <button class="pp-tab" data-tab="focus" aria-selected="false">Focus timer</button>
-   <button class="pp-tab" data-tab="revision" aria-selected="false">Revision</button>
-   <button class="pp-tab" data-tab="backup" aria-selected="false">Backup</button>
-  </nav>
-  <div id="pp-content"></div>
- </section>
-</div>
-<script id="planner-plus-script">
-(() => {
- const KEY="planner", META="planner_plus_meta";
- const $=id=>document.getElementById(id);
- const backdrop=$("planner-plus-backdrop"), content=$("pp-content");
- let tab="overview", timer=null, remaining=25*60, running=false, focusMode="focus";
- const read=()=>{try{return JSON.parse(localStorage.getItem(KEY)||"{}")}catch{return {}}};
- const write=s=>{localStorage.setItem(KEY,JSON.stringify(s));};
- const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- const dateKey=d=>{const x=new Date(d);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`};
- const today=()=>dateKey(new Date());
- const shift=(d,n)=>{const x=new Date(d+"T12:00:00");x.setDate(x.getDate()+n);return dateKey(x)};
- const items=s=>(s.subs||[]).flatMap((sub,si)=>(Array.isArray(sub.items)?sub.items:[]).filter(i=>i&&!i.dup).map((i,ii)=>({sub,si,i,ii})));
- const progress=s=>{const a=items(s);return a.length?Math.round(100*a.filter(x=>x.i.done).length/a.length):0};
- const days=(d)=>Math.ceil((new Date(d+"T12:00:00")-new Date(today()+"T12:00:00"))/86400000);
- const fmt=n=>`${Math.floor(n/60)}h ${n%60}m`;
- const meta=()=>{try{return JSON.parse(localStorage.getItem(META)||"{}")}catch{return {}}};
- const saveMeta=m=>localStorage.setItem(META,JSON.stringify(m));
- const notify=msg=>{if("Notification"in window&&Notification.permission==="granted")new Notification("Finals Planner",{body:msg});};
- function render(){
-  const s=read(), a=items(s), done=a.filter(x=>x.i.done).length, pct=progress(s);
-  const dueSubs=(s.subs||[]).filter(x=>x.date).sort((x,y)=>x.date.localeCompare(y.date));
-  const left=a.length-done, mins=a.filter(x=>!x.i.done).reduce((n,x)=>n+(Number(x.i.min)||60),0);
-  const streak=(s.ticks||[]).length;
-  const achievements=[
-   ["First steps","Complete your first study item",done>=1,"✓"],
-   ["Getting consistent","Log study activity on 3 days",(s.ticks||[]).length>=3,"◷"],
-   ["Halfway there","Reach 50% overall progress",pct>=50,"½"],
-   ["Course finisher","Complete every item",a.length>0&&left===0,"★"],
-   ["Fully prepared","Finish all subjects before their exams",dueSubs.length>0&&dueSubs.every(sub=>sub.items.filter(i=>!i.dup).every(i=>i.done)),"◆"]
-  ];
-  if(tab==="overview"){
-   content.innerHTML=`<div class="pp-grid">
-    <div class="pp-card"><p>Overall completion</p><div class="pp-big">${pct}%</div><div class="pp-bar"><i style="width:${pct}%"></i></div><p>${done} of ${a.length} study items completed</p></div>
-    <div class="pp-card"><p>Remaining workload</p><div class="pp-big">${left}</div><p>Approximately ${fmt(mins)} of planned study time</p></div>
-    <div class="pp-card"><p>Subjects</p><div class="pp-big">${(s.subs||[]).length}</div><p>${dueSubs.length} upcoming exam dates</p></div>
-    <div class="pp-card"><p>Study activity days</p><div class="pp-big">${streak}</div><p>Recorded active days in your planner</p></div>
-   </div><div class="pp-card" style="margin-top:12px"><h3>Subject performance</h3>${(s.subs||[]).map(sub=>{let its=(sub.items||[]).filter(i=>!i.dup),d=its.filter(i=>i.done).length,p=its.length?Math.round(d/its.length*100):0;return `<div class="pp-row"><div style="min-width:0;flex:1"><b>${esc(sub.name||"Subject")}</b><div class="pp-bar"><i style="width:${p}%"></i></div></div><b>${p}%</b></div>`}).join("")||"<p>No subjects added yet.</p>"}</div>
-   <div class="pp-card" style="margin-top:12px"><h3>Milestones</h3>${achievements.map(x=>`<div class="pp-row"><span>${x[3]} &nbsp;${esc(x[0])}<div class="pp-muted">${esc(x[1])}</div></span><b>${x[2]?"Unlocked":"Locked"}</b></div>`).join("")}</div>
-   <div class="pp-card" id="pp-cloud-analytics" style="margin-top:12px"><h3>Cloud study analytics</h3><p>${s.token&&s.mode!=="local"?"Loading your synced study statistics…":"Sign in with your GUC account to view cloud analytics across your saved plan."}</p></div>`;
-   if(s.token&&s.mode!=="local") fetch("/api/analytics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:s.token})}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error||"Analytics unavailable");const el=$("pp-cloud-analytics");if(el&&tab==="overview")el.innerHTML=`<h3>Cloud study analytics</h3><div class="pp-grid"><div><div class="pp-big">${d.percent}%</div><p>Cloud completion</p></div><div><div class="pp-big">${d.active_days}</div><p>Active study days</p></div><div><div class="pp-big">${d.completed}/${d.total}</div><p>Completed items</p></div></div><p class="pp-muted">Based on revision ${d.revision} of your synced plan.</p>`;}).catch(e=>{const el=$("pp-cloud-analytics");if(el)el.innerHTML=`<h3>Cloud study analytics</h3><p>${esc(e.message)}</p>`;});
-  } else if(tab==="schedule"){
-   content.innerHTML=`<div class="pp-card"><h3>Automatically reschedule unfinished work</h3><p>Redistributes all unfinished study items between today and each subject's exam date, prioritizing nearer exams. Completed items stay untouched.</p><label class="pp-muted">Daily study limit (hours)</label><input id="pp-hours" class="pp-input" type="number" min="1" max="14" value="${Math.max(1,Math.min(14,Number(s.hours)||5))}"><label class="pp-muted">Start scheduling from</label><input id="pp-start" class="pp-input" type="date" value="${today()}"><div class="pp-actions"><button class="pp-btn primary" id="pp-reschedule">Reschedule unfinished topics</button></div><div class="pp-note">This changes planned dates only. It does not mark any topic as completed or delete existing progress.</div></div><div class="pp-card" style="margin-top:12px"><h3>Upcoming exams</h3>${dueSubs.map(x=>`<div class="pp-row"><span>${esc(x.name)}</span><b>${days(x.date)} days</b></div>`).join("")||"<p>Add exam dates in My Plan to use smart scheduling.</p>"}</div>`;
-   $("pp-reschedule").onclick=async()=>{
-    const state=read(), cap=Math.max(1,Math.min(14,Number($("pp-hours").value)||5))*60, start=$("pp-start").value||today();
-    const subs=(state.subs||[]).map(sub=>({...sub,items:(sub.items||[]).map(i=>({...i}))}));
-    const jobs=[];
-    subs.forEach((sub,si)=>sub.items.forEach((it,ii)=>{if(!it.done&&!it.dup)jobs.push({sub,si,ii,it,exam:sub.date||shift(start,14)});}));
-    jobs.sort((a,b)=>a.exam.localeCompare(b.exam)||(Number(a.it.r)||0)-(Number(b.it.r)||0));
-    jobs.forEach(j=>{j.it.day=null;j.it.carry=false;});
-    const load={};
-    jobs.forEach(j=>{
-      const end=Math.max(0,days(j.exam)-days(start));
-      const latest=shift(start,Math.max(0,end-1));
-      const duration=Math.max(15,Number(j.it.min)||([60,75,60,75,90,45,120,120][Number(j.it.r)||0]||60));
-      let chosen=null,best=Infinity;
-      for(let offset=0;offset<=Math.max(0,end);offset++){
-       const day=shift(start,offset),used=load[day]||0;
-       if(used+duration<=cap && (used<best || (used===best&&day<chosen))){best=used;chosen=day;}
-      }
-      if(!chosen) chosen=latest;
-      j.it.day=chosen;load[chosen]=(load[chosen]||0)+duration;
-    });
-    state.subs=subs;state.hours=cap/60;state.planned=today();
-    try{
-     if(state.token&&state.mode!=="local"){
-      const plan={};["hours","start","subs","ticks","courses","planned","rules","started"].forEach(k=>plan[k]=state[k]);
-      const response=await fetch("/plan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:state.token,rev:state.rev||0,plan})});
-      const result=await response.json();
-      if(!response.ok)throw new Error(result.error||"Cloud save failed");
-      if(result.plan){alert("Your plan was changed on another device. Your local schedule is preserved, but cloud sync needs a refresh.");}
-      else state.rev=result.rev||state.rev||0;
-     }
-    }catch(err){alert("Schedule updated locally, but cloud sync failed: "+err.message);}
-    write(state);alert("Your unfinished topics have been rescheduled. The planner will reload to show the updated calendar.");location.reload();
-   };
-  } else if(tab==="focus"){
-   content.innerHTML=`<div class="pp-card" style="text-align:center"><p>FOCUS SESSION</p><div id="pp-clock" class="pp-big" style="font-size:clamp(48px,10vw,76px);font-variant-numeric:tabular-nums">${String(Math.floor(remaining/60)).padStart(2,"0")}:${String(remaining%60).padStart(2,"0")}</div><div class="pp-actions" style="justify-content:center"><button class="pp-btn" data-min="25">25 min</button><button class="pp-btn" data-min="50">50 min</button><button class="pp-btn" data-min="5">5 min break</button></div><div class="pp-actions" style="justify-content:center"><button class="pp-btn primary" id="pp-start">${running?"Pause":"Start"}</button><button class="pp-btn" id="pp-reset">Reset</button></div><p>Keep this tab open while the timer runs. A notification will appear when the session ends if browser notifications are enabled.</p></div>`;
-   content.querySelectorAll("[data-min]").forEach(b=>b.onclick=()=>{stopTimer();remaining=Number(b.dataset.min)*60;render();});
-   $("pp-start").onclick=()=>{if(running){stopTimer();}else{running=true;timer=setInterval(()=>{remaining--;const c=$("pp-clock");if(c)c.textContent=`${String(Math.floor(remaining/60)).padStart(2,"0")}:${String(remaining%60).padStart(2,"0")}`;if(remaining<=0){stopTimer();notify("Your focus session is complete. Take a short break!");alert("Focus session complete!");}},1000);}render();};
-   $("pp-reset").onclick=()=>{stopTimer();remaining=25*60;render();};
-  } else if(tab==="revision"){
-   const due=a.filter(x=>x.i.done&&x.i.day&&days(x.i.day)<=-3).sort((x,y)=>(x.i.day||"").localeCompare(y.i.day||""));
-   content.innerHTML=`<div class="pp-card"><h3>Revision queue</h3><p>Completed material is suggested for spaced revision after 3 days. This is a reminder list; it will not change your completion status.</p>${due.slice(0,30).map(x=>`<div class="pp-row"><span><b>${esc(x.i.topic||x.i.t||"Topic")}</b><div class="pp-muted">${esc(x.sub.name)} · completed ${esc(x.i.day)}</div></span><button class="pp-btn" data-revise="${x.si}:${x.ii}">Revise today</button></div>`).join("")||"<p>Nothing in the revision queue yet. Completed items will appear here after three days.</p>"}<div class="pp-actions"><button class="pp-btn primary" id="pp-notify">Enable revision notifications</button></div><div class="pp-note">Notifications require browser permission and may be limited when the browser is closed.</div></div>`;
-   content.querySelectorAll("[data-revise]").forEach(b=>b.onclick=()=>{const [si,ii]=b.dataset.revise.split(":").map(Number);const state=read(),it=state.subs?.[si]?.items?.[ii];if(it){it.day=today();it.revisionDue=shift(today(),3);write(state);b.textContent="Added to today's revision";b.disabled=true;}});
-   $("pp-notify").onclick=async()=>{if(!("Notification"in window)){alert("This browser does not support notifications.");return;}const permission=await Notification.requestPermission();if(permission==="granted"){due.slice(0,8).forEach(x=>notify(`Revision reminder: ${x.i.topic||x.i.t} (${x.sub.name})`));alert("Notifications enabled. Current revision reminders sent.");}else alert("Notification permission was not granted.");};
-  } else if(tab==="backup"){
-   content.innerHTML=`<div class="pp-grid"><div class="pp-card"><h3>Local backup</h3><p>Download your courses, study plan, progress, and settings as a JSON file.</p><button class="pp-btn primary" id="pp-export">Download local backup</button></div><div class="pp-card"><h3>Restore a backup</h3><p>Choose a local or cloud backup JSON file. Restoring replaces the current local planner data.</p><input class="pp-input" id="pp-file" type="file" accept=".json,application/json"><button class="pp-btn" id="pp-import">Restore backup</button></div></div><div class="pp-card" style="margin-top:12px"><h3>Cloud backups</h3><p>Signed-in plans are automatically backed up on each successful cloud update (up to five previous versions).</p><div class="pp-actions"><button class="pp-btn primary" id="pp-cloud-export" ${s.token&&s.mode!=="local"?"":"disabled"}>Download cloud backup</button><button class="pp-btn" id="pp-cloud-list" ${s.token&&s.mode!=="local"?"":"disabled"}>View saved versions</button></div><div id="pp-cloud-listing" class="pp-muted" style="margin-top:8px">${s.token&&s.mode!=="local"?"Cloud backup is available while signed in.":"Sign in with your GUC account to use cloud backups."}</div></div><div class="pp-card" style="margin-top:12px"><h3>Offline and storage status</h3><div class="pp-row"><span>Connection</span><b>${navigator.onLine?"Online":"Offline"}</b></div><div class="pp-row"><span>Local save</span><b>Enabled</b></div><p>Changes remain saved in this browser. Cloud backups and sync need an internet connection and a valid login.</p></div>`;
-   $("pp-export").onclick=()=>{const data={app:"Finals Planner",version:1,exportedAt:new Date().toISOString(),state:read(),meta:meta()};const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`finals-planner-backup-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-   $("pp-import").onclick=async()=>{const file=$("pp-file").files[0];if(!file){alert("Choose a backup file first.");return;}try{const data=JSON.parse(await file.text()),state=data.state||data;if(!state||!Array.isArray(state.subs)||!Array.isArray(state.ticks||[]))throw Error("Invalid backup format");if(!confirm("Replace the current planner data with this backup?"))return;write(state);if(data.meta)saveMeta(data.meta);alert("Backup restored. Reloading planner.");location.reload();}catch(e){alert("Could not restore this file: "+e.message);}};
-   $("pp-cloud-export").onclick=async()=>{try{const state=read(),r=await fetch("/api/backup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:state.token,op:"export"})}),d=await r.json();if(!r.ok)throw Error(d.error||"Cloud backup failed");const blob=new Blob([JSON.stringify(d.backup,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`finals-planner-cloud-backup-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){alert("Could not export cloud backup: "+e.message);}};
-   $("pp-cloud-list").onclick=async()=>{try{const state=read(),r=await fetch("/api/backup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:state.token,op:"list"})}),d=await r.json();if(!r.ok)throw Error(d.error||"Could not load backups");const el=$("pp-cloud-listing");el.innerHTML=d.backups.length?d.backups.map((b,i)=>`<div class="pp-row"><span>Revision ${Number(b.rev)||0}<div class="pp-muted">Saved ${b.savedAt?new Date(Number(b.savedAt)*1000).toLocaleString():"previous version"}</div></span><button class="pp-btn" data-restore-cloud="${i}">Restore</button></div>`).join(""):"No previous cloud versions have been saved yet.";el.querySelectorAll("[data-restore-cloud]").forEach(btn=>btn.onclick=async()=>{const backup=d.backups[Number(btn.dataset.restoreCloud)];if(!confirm(`Restore cloud revision ${backup.rev}? Your current cloud plan will first be backed up.`))return;try{const fresh=await fetch("/plan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:state.token,rev:-1,plan:null})});const current=await fresh.json();const rr=await fetch("/api/backup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:state.token,op:"restore",rev:current.rev,backup:{app:"Finals Planner",version:1,plan:backup.plan}})}),rd=await rr.json();if(!rr.ok)throw Error(rd.error||"Restore failed");alert("Cloud backup restored. Reloading your planner.");location.reload();}catch(e){alert("Could not restore cloud backup: "+e.message);}});}catch(e){alert("Could not load cloud backups: "+e.message);}};
-  }
- }
- function stopTimer(){if(timer)clearInterval(timer);timer=null;running=false;}
- $("planner-plus-launch").onclick=()=>{backdrop.style.display="flex";render();};
- $("pp-close").onclick=()=>{backdrop.style.display="none";stopTimer();};
- backdrop.addEventListener("click",e=>{if(e.target===backdrop){backdrop.style.display="none";stopTimer();}});
- document.addEventListener("keydown",e=>{if(e.key==="Escape"&&backdrop.style.display==="flex"){$("pp-close").click();}});
- document.querySelectorAll(".pp-tab").forEach(b=>b.addEventListener("click",()=>{tab=b.dataset.tab;document.querySelectorAll(".pp-tab").forEach(x=>x.setAttribute("aria-selected",String(x===b)));render();}));
- window.addEventListener("online",()=>{if(backdrop.style.display==="flex")render();});
- window.addEventListener("offline",()=>{if(backdrop.style.display==="flex")render();});
-})();
-</script>
-
-</body>
+  </body>
 </html>
 
